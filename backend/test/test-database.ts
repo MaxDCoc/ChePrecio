@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import { ENTITIES } from '../src/entities';
 import { FullSchema1798030000000 } from '../src/migrations/1798030000000-FullSchema';
+import { DurabilityScores1798060000000 } from '../src/migrations/1798060000000-DurabilityScores';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -26,7 +27,7 @@ export async function createTestDatabase(options = { migrate: true }) {
     type: 'postgres',
     url: url.toString(),
     entities: ENTITIES,
-    migrations: [FullSchema1798030000000],
+    migrations: [FullSchema1798030000000, DurabilityScores1798060000000],
   });
   await db.initialize();
   if (options.migrate) await db.runMigrations();

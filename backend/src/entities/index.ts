@@ -2,6 +2,7 @@
 import { Brand } from './brand.entity';
 import { Category } from './category.entity';
 import { Chain } from './chain.entity';
+import { DurabilityScore } from './durability-score.entity';
 import { Failure } from './failure.entity';
 import { ImportRun } from './import-run.entity';
 import { ItemCheck } from './item-check.entity';
@@ -21,6 +22,7 @@ import { User } from './user.entity';
 export * from './brand.entity';
 export * from './category.entity';
 export * from './chain.entity';
+export * from './durability-score.entity';
 export * from './failure.entity';
 export * from './import-run.entity';
 export * from './item-check.entity';
@@ -42,6 +44,7 @@ export const ENTITIES = [
   Brand,
   Category,
   Chain,
+  DurabilityScore,
   Failure,
   ImportRun,
   ItemCheck,

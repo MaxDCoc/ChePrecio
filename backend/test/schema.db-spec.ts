@@ -10,6 +10,7 @@ const TABLES = [
   'brands',
   'categories',
   'chains',
+  'durability_scores',
   'failures',
   'import_runs',
   'item_checks',
@@ -79,7 +80,7 @@ describe('Esquema de la base', () => {
     await destroy();
   });
 
-  it('crea las 21 tablas con la protección por fila activa', async () => {
+  it('crea las 22 tablas con la protección por fila activa', async () => {
     const rows = await db.query<{ tablename: string; rowsecurity: boolean }[]>(
       `SELECT tablename, rowsecurity FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'migrations'
@@ -327,6 +328,7 @@ describe('Paso desde las tablas viejas', () => {
     );
     expect(old[0].t).toBeNull();
 
+    await db.undoLastMigration();
     await db.undoLastMigration();
     const left = await db.query<Row[]>(
       `SELECT tablename FROM pg_tables
