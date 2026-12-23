@@ -43,16 +43,18 @@ export async function fetchByCodes(
   for (let start = 0; start < codes.length; start += PAGE) {
     batches.push(codes.slice(start, start + PAGE));
   }
-  const pages = await inParallel(batches, AT_ONCE, (batch) => {
+  const pages = await inParallel(batches, AT_ONCE, async (batch) => {
     // Las tiendas guardan el código con sus ceros adelante
     const filters = batch.map(
       (code) => `fq=alternateIds_Ean:${code.padStart(8, '0')}`,
     );
-    return search(host, filters.join('&'), 0);
+    // Cada producto trae muchísimo más de lo que hace falta: se achica acá,
+    // página por página, para no llenar la memoria
+    const page = await search(host, filters.join('&'), 0);
+    return page.flatMap(readVtexProduct);
   });
   return pages
     .flat()
-    .flatMap(readVtexProduct)
     .filter((offer) => offer.barcode !== null && asked.has(offer.barcode));
 }
 
@@ -64,15 +66,15 @@ export async function fetchDurables(host: string): Promise<OnlineOffer[]> {
     JSON.parse(tree ?? '[]') as CategoryNode[],
   );
   const pages = await inParallel(branches, AT_ONCE, async (branch) => {
-    const products: VtexProduct[] = [];
+    const offers: OnlineOffer[] = [];
     for (let from = 0; from < MAX_RESULTS; from += PAGE) {
       const page = await search(host, `fq=C:${branch}`, from);
-      products.push(...page);
+      offers.push(...page.flatMap(readVtexProduct));
       if (page.length < PAGE) break;
     }
-    return products;
+    return offers;
   });
-  return pages.flat().flatMap(readVtexProduct);
+  return pages.flat();
 }
 
 async function search(

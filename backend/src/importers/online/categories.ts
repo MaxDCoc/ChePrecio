@@ -2,6 +2,7 @@
 import { brandKey } from '../shared/brand';
 import {
   type CategoryKind,
+  checkDevice,
   findDurableCategory,
   findModel,
   isDeviceName,
@@ -19,17 +20,30 @@ export interface ClassifiedOffer extends OnlineOffer {
 
 // Nombres que solos no dicen nada: "Jugos / Listos", "Perros / Secos"
 const VAGUE =
-  /^(otr[oa]s|varios|sets?|secos|h[uú]medos|listos|frescos|l[ií]quidos|(en )?polvo|dulces|salad[oa]s|comunes|especiales|cl[aá]sic[oa]s|enter[oa]s|descremad[oa]s|light|premium|natural(es)?|refrigerad[oa]s|congelad[oa]s|saborizad[oa]s|importad[oa]s|nacional(es)?|rubias|rojas|negras|infantil(es)?|adultos|hombres?|mujer(es)?|niñ[oa]s|beb[eé]s?)$/i;
+  /^(otr[oa]s|varios|sets?|secos|h[uú]medos|listos|frescos|l[ií]quidos|(en )?polvo|dulces|salad[oa]s|comunes|especiales|cl[aá]sic[oa]s|enter[oa]s|descremad[oa]s|light|premium|natural(es)?|refrigerad[oa]s|congelad[oa]s|saborizad[oa]s|importad[oa]s|nacional(es)?|rubias|rojas|negras|infantil(es)?|adultos|hombres?|mujer(es)?|damas?|caballeros?|kids|femenin[oa]s?|masculin[oa]s?|secas|en saquitos|multiuso|niñ[oa]s|beb[eé]s?)$/i;
 
-export function classify(offer: OnlineOffer): ClassifiedOffer {
+// Null si no sirve para comparar: un combo, un usado, o algo que no se sabe
+// bien qué es
+export function classify(offer: OnlineOffer): ClassifiedOffer | null {
   const device = findDurableCategory(offer.path);
-  const model = findModel(offer.modelField ?? '') ?? findModel(offer.name);
+  const check = device && checkDevice(device, offer.name);
+  if (check === 'not comparable') return null;
+
+  const isDevice = check === 'device';
+  const kind = device ? 'durable' : sectionKind(offer.path[0] ?? '');
+  const model = isDevice
+    ? (findModel(offer.modelField ?? '') ?? findModel(offer.name))
+    : null;
+  // Un aparato sin código de barras ni modelo no se puede comparar con el de
+  // otra tienda. Con la comida suelta (tomates, asado) alcanza el nombre.
+  if (!offer.barcode && !model && kind === 'durable') return null;
   return {
     ...offer,
-    category: device ?? nameCategory(offer.path),
-    kind: device ? 'durable' : sectionKind(offer.path[0] ?? ''),
-    isOwnCategory: device !== null,
-    model: device ? model : null,
+    // Lo que está en una categoría que no es la suya queda sin categoría
+    category: device ? (isDevice ? device : '') : nameCategory(offer.path),
+    kind,
+    isOwnCategory: isDevice,
+    model,
   };
 }
 
@@ -40,16 +54,6 @@ function nameCategory(path: string[]): string {
   const parent = path.at(-2);
   if (!parent || !(VAGUE.test(last) || isDeviceName(last))) return last;
   return `${parent}: ${last.toLowerCase()}`;
-}
-
-// Un aparato sin código de barras ni modelo no se puede comparar con el de
-// otra tienda. Con la comida suelta (tomates, asado) alcanza el nombre.
-export function canBeIdentified(offer: ClassifiedOffer): boolean {
-  return (
-    offer.barcode !== null ||
-    offer.model !== null ||
-    offer.kind === 'consumable'
-  );
 }
 
 export interface CategorizedOffer {

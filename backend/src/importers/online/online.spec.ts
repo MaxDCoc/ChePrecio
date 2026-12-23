@@ -1,6 +1,7 @@
-import { canBeIdentified, classify, translateCategories } from './categories';
+import { classify, translateCategories } from './categories';
 import { readCotoRecord } from './coto';
 import {
+  checkDevice,
   findDurableBranches,
   findDurableCategory,
   findModel,
@@ -72,11 +73,26 @@ describe('tiendas VTEX', () => {
   it('un aparato sin código ni modelo no se puede identificar', () => {
     const [read] = readVtexProduct(vtexProduct([[500, 500, 1]]));
     const loose = { ...read, barcode: null };
-    expect(canBeIdentified(classify(loose))).toBe(true);
-    const device = { ...loose, path: ['Lavado', 'Lavarropas'] };
-    expect(canBeIdentified(classify(device))).toBe(false);
-    const withModel = { ...device, modelField: 'PHLF64BN' };
-    expect(canBeIdentified(classify(withModel))).toBe(true);
+    expect(classify(loose)).not.toBeNull();
+    const device = {
+      ...loose,
+      name: 'Lavarropas Philco',
+      path: ['Lavado', 'Lavarropas'],
+    };
+    expect(classify(device)).toBeNull();
+    expect(classify({ ...device, modelField: 'PHLF64BN' })).not.toBeNull();
+  });
+
+  it('una funda en la categoría Lavarropas queda sin categoría', () => {
+    const [read] = readVtexProduct(vtexProduct([[500, 500, 1]]));
+    const path = ['Lavado', 'Lavarropas'];
+    const cover = { ...read, path, name: 'Funda para lavarropas 8 kg' };
+    expect(classify(cover)).toMatchObject({
+      category: '',
+      kind: 'durable',
+      isOwnCategory: false,
+      model: null,
+    });
   });
 
   it('sin stock no hay oferta', () => {
@@ -208,6 +224,23 @@ describe('productos durables', () => {
     ['LINEA BLANCA', 'durable'],
   ])('la sección "%s" es de algo %s', (section, kind) => {
     expect(sectionKind(section)).toBe(kind);
+  });
+});
+
+describe('checkDevice', () => {
+  it.each([
+    ['Lavarropas', 'LAV.PHILCO PHLF64BN 6KG BCO', 'device'],
+    ['Aire acondicionado', 'A.A.SP HYUNDAI HY11INV-3200FC', 'device'],
+    ['Heladera', 'HELA.MIDEA MDRT645MTE46ADW 470L INOX.', 'device'],
+    ['Celular', 'Honor Magic 6 Lite 8+256GB', 'device'],
+    ['Celular', 'Bicicleta Todo Terreno Rodado 29', 'something else'],
+    ['Celular', 'Notebook Lenovo 8GB 512GB', 'something else'],
+    ['Lavarropas', 'Funda para Lavarropas Electrolux', 'something else'],
+    ['Tablet', 'Teclado Logitech para Tablet', 'something else'],
+    ['Televisor', 'Combo Smart TV RCA 55" + Soporte', 'not comparable'],
+    ['Monitor', 'Reacondicionado Dell E2011HC', 'not comparable'],
+  ])('%s: "%s" → %s', (category, name, expected) => {
+    expect(checkDevice(category, name)).toBe(expected);
   });
 });
 

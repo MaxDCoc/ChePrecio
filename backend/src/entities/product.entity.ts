@@ -19,7 +19,7 @@ export type ContentUnit = 'ml' | 'g' | 'unit' | 'm';
 @Entity('products')
 @Index('products_category', ['categoryId', 'brandId'])
 @Index('products_brand', ['brandId'])
-// Búsqueda por nombre aunque esté mal escrito (extensión pg_trgm)
+// Búsqueda por nombre sin importar acentos (extensión pg_trgm)
 @Index('products_name_search', { synchronize: false })
 @Check('products_content_amount_check', `content_amount > 0`)
 @Check('products_content_unit_check', `content_unit IN ('ml','g','unit','m')`)

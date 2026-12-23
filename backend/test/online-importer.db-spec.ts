@@ -83,7 +83,11 @@ describe('Importador de tiendas online', () => {
   });
 
   it('no une celulares por el modelo: cambia la memoria', async () => {
-    const phone = { path: ['Celulares'], modelField: 'SMA165M' };
+    const phone = {
+      name: 'Celular Samsung Galaxy A16',
+      path: ['Celulares'],
+      modelField: 'SMA165M',
+    };
     await saveOnlineStore(db, NALDO, [offer(phone)], '2026-12-23');
     await saveOnlineStore(
       db,
@@ -92,6 +96,43 @@ describe('Importador de tiendas online', () => {
       '2026-12-23',
     );
     expect(await products()).toHaveLength(2);
+  });
+
+  it('el tipo de una categoría lo decide la mayoría', async () => {
+    const shampoo = (storeCode: string, section: string) =>
+      offer({
+        storeCode,
+        barcode: `77900000000${storeCode}`,
+        name: `Shampoo ${storeCode}`,
+        path: [section, 'Shampoo'],
+        modelField: null,
+      });
+    await saveOnlineStore(
+      db,
+      NALDO,
+      [
+        shampoo('11', 'Decoración'),
+        shampoo('28', 'Perfumería'),
+        shampoo('35', 'Perfumería'),
+      ],
+      '2026-12-23',
+    );
+    const kinds = (await products()).map((product) => product.kind);
+    expect(kinds).toEqual(['consumable', 'consumable', 'consumable']);
+  });
+
+  it('descarta un aparato con un precio imposible', async () => {
+    const offers = Array.from({ length: 10 }, (_, i) =>
+      offer({
+        storeCode: `${i}`,
+        barcode: null,
+        modelField: `MODELO${100 + i}`,
+        listCents: 50_000_000,
+      }),
+    );
+    offers[9].listCents = 1_000_000;
+    await saveOnlineStore(db, NALDO, offers, '2026-12-23');
+    expect(await prices()).toHaveLength(9);
   });
 
   it('mejora el nombre que había mandado el SEPA', async () => {

@@ -14,7 +14,6 @@ import type { StorePrice } from '../shared/price-diff';
 import { replaceChainPrices } from '../shared/prices';
 import { saveProducts } from '../shared/products';
 import {
-  canBeIdentified,
   type ClassifiedOffer,
   classify,
   translateCategories,
@@ -36,7 +35,9 @@ export async function saveOnlineStore(
   rawOffers: OnlineOffer[],
   date: string,
 ): Promise<number> {
-  const offers = rawOffers.map(classify).filter(canBeIdentified);
+  const offers = removeAbsurdPrices(
+    rawOffers.map(classify).filter((offer) => offer !== null),
+  );
   return db.transaction(async (tx) => {
     const sourceId = await findSourceId(tx, {
       name: store.name,
@@ -80,6 +81,33 @@ export async function saveOnlineStore(
     await recordRun(tx, sourceId, date, rawOffers.length, prices.length);
     return prices.length;
   });
+}
+
+const MIN_TO_COMPARE = 10;
+
+// Un lavasecarropas a $28.000 es un error de la tienda: afuera los aparatos
+// que cuestan menos del 5% de lo normal en su categoría
+function removeAbsurdPrices(offers: ClassifiedOffer[]): ClassifiedOffer[] {
+  const devices = offers.filter((offer) => offer.isOwnCategory);
+  const minimums = new Map<string, number>();
+  for (const category of new Set(devices.map((offer) => offer.category))) {
+    const cents = devices
+      .filter((offer) => offer.category === category)
+      .map(finalPrice)
+      .sort((a, b) => a - b);
+    if (cents.length >= MIN_TO_COMPARE) {
+      minimums.set(category, cents[Math.floor(cents.length / 2)] * 0.05);
+    }
+  }
+  return offers.filter(
+    (offer) =>
+      !offer.isOwnCategory ||
+      finalPrice(offer) >= (minimums.get(offer.category) ?? 0),
+  );
+}
+
+function finalPrice(offer: OnlineOffer): number {
+  return offer.promo1Cents ?? offer.listCents;
 }
 
 // Deja registrado que una tienda no se pudo cargar
@@ -180,7 +208,7 @@ async function matchByModel(
 
 type SavedOffer = ClassifiedOffer & { productId: string };
 
-// Completa nombre, foto, categoría y modelo. El SEPA manda nombres como
+// Completa nombre, foto, categoría, modelo y contenido. El SEPA manda nombres como
 // "GALL OREO X118": se cambian por los de la primera tienda que lo tenga.
 async function describeProducts(
   db: Database,
@@ -211,14 +239,7 @@ async function describeProducts(
   const nameOf = (offer: SavedOffer) =>
     offer.isOwnCategory ? offer.category : translations.get(offer.category);
 
-  const ids = new Map<string, number>();
-  for (const kind of ['durable', 'consumable'] as const) {
-    const names = offers
-      .filter((offer) => offer.kind === kind)
-      .flatMap((offer) => nameOf(offer) ?? []);
-    const saved = await saveCategories(db, names, kind);
-    saved.forEach((id, name) => ids.set(name, id));
-  }
+  const ids = await saveUsedCategories(db, offers, nameOf);
 
   const once = new Map(offers.map((offer) => [offer.productId, offer]));
   await sendRows(
@@ -229,21 +250,61 @@ async function describeProducts(
        image_url = COALESCE(p.image_url, n.image_url),
        category_id = COALESCE(p.category_id, n.category_id),
        model = COALESCE(p.model, n.model),
+       content_amount = CASE WHEN n.is_device THEN NULL
+         WHEN p.image_url IS NULL AND n.amount IS NOT NULL THEN n.amount
+         ELSE p.content_amount END,
+       content_unit = CASE WHEN n.is_device THEN NULL
+         WHEN p.image_url IS NULL AND n.amount IS NOT NULL THEN n.unit
+         ELSE p.content_unit END,
        updated_at = now()
-     FROM unnest($1::bigint[], $2::text[], $3::text[], $4::int[], $5::text[])
-       AS n (id, name, image_url, category_id, model)
+     FROM unnest($1::bigint[], $2::text[], $3::text[], $4::int[], $5::text[],
+         $6::boolean[], $7::numeric[], $8::text[])
+       AS n (id, name, image_url, category_id, model, is_device, amount, unit)
      WHERE p.id = n.id
        AND ((p.image_url IS NULL AND n.image_url IS NOT NULL)
          OR p.category_id IS NULL
          OR (p.model IS NULL AND n.model IS NOT NULL))`,
-    (offer) => [
-      offer.productId,
-      offer.name,
-      offer.imageUrl,
-      ids.get(nameOf(offer) ?? '') ?? null,
-      offer.model,
-    ],
+    (offer) => {
+      const content =
+        offer.kind === 'consumable' ? findContent(offer.name, 0, '') : null;
+      return [
+        offer.productId,
+        offer.name,
+        offer.imageUrl,
+        ids.get(nameOf(offer) ?? '') ?? null,
+        offer.model,
+        offer.isOwnCategory,
+        content?.amount ?? null,
+        content?.unit ?? null,
+      ];
+    },
   );
+}
+
+// Una categoría es de lo que se consume o de lo que dura según la mayoría de
+// sus productos: un shampoo perdido en "Decoración" no cambia a los demás
+async function saveUsedCategories(
+  db: Database,
+  offers: SavedOffer[],
+  nameOf: (offer: SavedOffer) => string | undefined,
+): Promise<Map<string, number>> {
+  // Suma uno por cada durable y resta uno por cada consumible
+  const balance = new Map<string, number>();
+  for (const offer of offers) {
+    const name = nameOf(offer);
+    if (!name) continue;
+    const vote = offer.kind === 'durable' ? 1 : -1;
+    balance.set(name, (balance.get(name) ?? 0) + vote);
+  }
+  const names = [...balance.keys()];
+  const isDurable = (name: string) => (balance.get(name) ?? 0) > 0;
+  const durables = await saveCategories(db, names.filter(isDurable), 'durable');
+  const consumables = await saveCategories(
+    db,
+    names.filter((name) => !isDurable(name)),
+    'consumable',
+  );
+  return new Map([...durables, ...consumables]);
 }
 
 // Una tienda puede publicar dos veces el mismo producto: vale el más barato
@@ -252,8 +313,6 @@ function cheapestPerProduct(
   storeId: number,
 ): StorePrice[] {
   const best = new Map<string, SavedOffer>();
-  const finalPrice = (offer: SavedOffer) =>
-    offer.promo1Cents ?? offer.listCents;
   for (const offer of offers) {
     const other = best.get(offer.productId);
     if (!other || finalPrice(offer) < finalPrice(other)) {

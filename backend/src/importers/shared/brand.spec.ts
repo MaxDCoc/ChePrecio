@@ -9,12 +9,13 @@ describe('brandKey', () => {
 });
 
 describe('cleanBrand', () => {
-  it.each(['', ' ', 'SIN MARCA', 'S/M', 'GENERICO', '-', 'N/A'])(
+  it.each(['', 'SIN MARCA', 'S/M', 'GENERICO', '-', 'N/A', 'S/D', '102'])(
     '%j no es una marca',
     (raw) => expect(cleanBrand(raw)).toBeNull(),
   );
 
   it('deja la marca como la escribe la cadena, sin espacios de más', () => {
     expect(cleanBrand('  DOS  ANCLAS ')).toBe('DOS ANCLAS');
+    expect(cleanBrand('1882')).toBe('1882');
   });
 });

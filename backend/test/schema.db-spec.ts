@@ -106,6 +106,15 @@ describe('Esquema de la base', () => {
     await expect(add('123', chain)).rejects.toThrow(/duplicate/);
   });
 
+  it('busca por palabras sueltas, sin importar acentos', async () => {
+    await insert('products', { name: 'Leche Descremada La Serenísima 1 L' });
+    const rows = await db.query<Row[]>(
+      `SELECT name FROM products WHERE search_text(name) LIKE ALL ($1)`,
+      [['%serenisima%', '%leche%']],
+    );
+    expect(rows).toHaveLength(1);
+  });
+
   it('un producto tiene un solo precio vigente por grupo', async () => {
     const add = (cents: number, from: string) =>
       insert('prices', {

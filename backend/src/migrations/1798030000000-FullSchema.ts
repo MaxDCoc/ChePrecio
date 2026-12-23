@@ -101,10 +101,16 @@ export class FullSchema1798030000000 implements MigrationInterface {
     await queryRunner.query(
       `CREATE INDEX products_brand ON products (brand_id)`,
     );
-    // Para buscar por nombre aunque esté incompleto o mal escrito
+    // Para buscar por nombre sin importar acentos ni mayúsculas
     await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
     await queryRunner.query(
-      `CREATE INDEX products_name_search ON products USING gin (name gin_trgm_ops)`,
+      `CREATE FUNCTION search_text(value text) RETURNS text
+         LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+         RETURN lower(translate(value, 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunAEIOUUN'))`,
+    );
+    await queryRunner.query(
+      `CREATE INDEX products_name_search
+         ON products USING gin (search_text(name) gin_trgm_ops)`,
     );
 
     // ── Lugares ───────────────────────────────────────────
@@ -480,6 +486,7 @@ export class FullSchema1798030000000 implements MigrationInterface {
     for (const table of [...TABLES].reverse()) {
       await queryRunner.dropTable(table);
     }
+    await queryRunner.query('DROP FUNCTION search_text(text)');
   }
 
   private async removeOldTables(queryRunner: QueryRunner): Promise<void> {

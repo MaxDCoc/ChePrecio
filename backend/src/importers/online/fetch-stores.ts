@@ -12,7 +12,7 @@ export interface FetchedStore {
   error: string | null;
 }
 
-// Baja todas las tiendas a la vez, cada una con un pedido por vez.
+// Baja todas las tiendas a la vez, con pocos pedidos por tienda.
 // Si una falla, las demás siguen.
 // Con una carpeta, guarda lo que bajó: si se corta, no empieza de cero.
 export async function fetchStores(

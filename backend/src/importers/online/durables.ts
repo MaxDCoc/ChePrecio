@@ -1,41 +1,176 @@
 // src/importers/online/durables.ts
 export type CategoryKind = 'consumable' | 'durable';
 
-// Cómo nombran las tiendas a cada tipo de producto → nuestra categoría
-const CATEGORIES: [RegExp, string][] = [
-  [/^lavarropas$|^lavasecarropas$/i, 'Lavarropas'],
-  [/^secarropas$/i, 'Secarropas'],
-  [/^lavavajillas$/i, 'Lavavajillas'],
-  [/^heladeras?$|^heladera (no frost|c[ií]clica)$/i, 'Heladera'],
-  [/^freezers?$/i, 'Freezer'],
-  [/^microondas$/i, 'Microondas'],
-  [/^cocinas$|^hornos( el[eé]ctricos| empotrables)?$/i, 'Cocina y horno'],
-  [/^aires? acondicionados?$/i, 'Aire acondicionado'],
-  [/^ventiladores( y climatizadores)?$/i, 'Ventilador'],
-  [
-    /^calefacci[oó]n( el[eé]ctrica| a gas)?$|^estufas y caloventores$/i,
-    'Calefactor',
-  ],
-  [/^aspiradoras( y barredoras)?$/i, 'Aspiradora'],
-  [/^cafeteras?( express| y molinillos)?$/i, 'Cafetera'],
-  [/^cafeteras? de (filtro|c[aá]psulas)$/i, 'Cafetera'],
-  [/^pavas? (y jarras )?el[eé]ctricas?$/i, 'Pava eléctrica'],
-  [/^tostadoras( y sandwicheras)?$/i, 'Tostadora'],
-  [/^procesadoras( y mixers|, mixers y minipimers)?$/i, 'Procesadora'],
-  [/^licuadoras( el[eé]ctricas)?$/i, 'Licuadora'],
-  [/^planchas( y vaporizadores)?$/i, 'Plancha'],
-  [/^secadore?s?( de pelo)?$/i, 'Secador de pelo'],
-  [/^televisores$|^(smart|led) tv$|^tv$/i, 'Televisor'],
-  [/^celulares( libres| liberados)?$/i, 'Celular'],
-  [/^notebooks?( gamers?| y pc)?$/i, 'Notebook'],
-  [/^tablets?$/i, 'Tablet'],
-  [/^monitores( gamers?)?$/i, 'Monitor'],
-  [/^impresoras( y scanners)?$/i, 'Impresora'],
-  [/^auriculares$/i, 'Auriculares'],
-  [/^parlantes( port[aá]tiles)?$/i, 'Parlante'],
-  [/^consolas( de videojuegos)?$/i, 'Consola de videojuegos'],
-  [/^herramientas el[eé]ctricas$/i, 'Herramienta eléctrica'],
+interface Device {
+  // Nuestra categoría
+  name: string;
+  // Cómo llaman las tiendas a esa categoría
+  category: RegExp;
+  // Palabras que tiene el nombre de un producto que es eso de verdad.
+  // Se buscan en minúsculas y sin acentos.
+  words: RegExp;
+}
+
+const DEVICES: Device[] = [
+  {
+    name: 'Lavarropas',
+    category: /^lavarropas$|^lavasecarropas$/i,
+    words: /lavarr?opa|lava ?seca|lavadora|torre de lavado|\blav\b/,
+  },
+  {
+    name: 'Secarropas',
+    category: /^secarropas$/i,
+    words: /secarr?opa|secadora|centrifug|torre de lavado|\bsec\b/,
+  },
+  {
+    name: 'Lavavajillas',
+    category: /^lavavajillas$/i,
+    words: /l(ava)? ?vajilla|\blvj/,
+  },
+  {
+    name: 'Heladera',
+    category: /^heladeras?$|^heladera (no frost|c[ií]clica)$/i,
+    words: /heladera|refrigerador|frigobar|side by side|\bhela?\b/,
+  },
+  {
+    name: 'Freezer',
+    category: /^freezers?$/i,
+    words: /free?zer|congelador|\bfree?\b/,
+  },
+  {
+    name: 'Microondas',
+    category: /^microondas$/i,
+    words: /microon|\bmicr?o?\b/,
+  },
+  {
+    name: 'Cocina y horno',
+    category: /^cocinas$|^hornos( el[eé]ctricos| empotrables)?$/i,
+    words: /cocina|horno|hornito|anafe|air ?fryer|freidora|\bcoc\b/,
+  },
+  {
+    name: 'Aire acondicionado',
+    category: /^aires? acondicionados?$/i,
+    words: /aire|split|acondicionad|climatizador|\ba ?a\b|\d ?(fg|frig|btu)/,
+  },
+  {
+    name: 'Ventilador',
+    category: /^ventiladores( y climatizadores)?$/i,
+    words: /ventilador|turbo|climatizador|circulador|\bvent\b/,
+  },
+  {
+    name: 'Calefactor',
+    category:
+      /^calefacci[oó]n( el[eé]ctrica| a gas)?$|^estufas y caloventores$/i,
+    words:
+      /calefac|estufa|calov|convector|radiador|panel|tiro|salamandra|calora|garrafera|infrarroj|halogen|cuarzo|toallero|chimenea|\bcal\b/,
+  },
+  {
+    name: 'Aspiradora',
+    category: /^aspiradoras( y barredoras)?$/i,
+    words: /aspirador|robot|barredora|trapeador|lustra|vacuum|\basp\b/,
+  },
+  {
+    name: 'Cafetera',
+    category:
+      /^cafeteras?( express| y molinillos)?$|^cafeteras? de (filtro|c[aá]psulas)$/i,
+    words: /cafetera|espresso|expres|nespresso|dolce gusto|\bcaf\b/,
+  },
+  {
+    name: 'Pava eléctrica',
+    category: /^pavas? (y jarras )?el[eé]ctricas?$/i,
+    words: /pava|jarra|hervidor|termo electrico|tetera/,
+  },
+  {
+    name: 'Tostadora',
+    category: /^tostadoras( y sandwicheras)?$/i,
+    words: /tostador|sandwich|waff?l|panini|grill|\btost\b/,
+  },
+  {
+    name: 'Procesadora',
+    category: /^procesadoras( y mixers|, mixers y minipimers)?$/i,
+    words:
+      /procesador|mixer|minipimer|picador|batidora|rallador|\b(proc|pic)\b/,
+  },
+  {
+    name: 'Licuadora',
+    category: /^licuadoras( el[eé]ctricas)?$/i,
+    words: /licuador|blender|\blicu?\b/,
+  },
+  {
+    name: 'Plancha',
+    category: /^planchas( y vaporizadores)?$/i,
+    words: /plancha|vapor|steamer|\bpla\b/,
+  },
+  {
+    name: 'Secador de pelo',
+    category: /^secadore?s?( de pelo)?$/i,
+    words: /secador|cepillo|styler|dryer|\bsec\b/,
+  },
+  {
+    name: 'Televisor',
+    category: /^televisores$|^(smart|led) tv$|^tv$/i,
+    words: /televisor|\btv\b|\b[qo]?led\b/,
+  },
+  {
+    name: 'Celular',
+    category: /^celulares( libres| liberados)?$/i,
+    words:
+      /celular|smartphone|telefono|iphone|galaxy|\bmoto\b|motorola|redmi|^(?!.*(notebook|tablet)).*\d ?gb/,
+  },
+  {
+    name: 'Notebook',
+    category: /^notebooks?( gamers?| y pc)?$/i,
+    words:
+      /notebook|laptop|macbook|chromebook|omnibook|portatil|thinkpad|ideapad|vivobook|\bnb\b/,
+  },
+  {
+    name: 'Tablet',
+    category: /^tablets?$/i,
+    words: /^(?!.*(grafica|dibujo)).*(tablet|ipad|\b(tab|pad)\b)/,
+  },
+  {
+    name: 'Monitor',
+    category: /^monitores( gamers?)?$/i,
+    words: /monitor|\bmon\b|\d ?hz/,
+  },
+  {
+    name: 'Impresora',
+    category: /^impresoras?( .*)?$/i,
+    words:
+      /impresora|mult[a-z]*funcion|ecotank|laserjet|deskjet|smart tank|\bimp\b/,
+  },
+  {
+    name: 'Auriculares',
+    category: /^auriculares$/i,
+    words: /auricular|audifono|headset|earbud|airpod|headphone|\b(buds|aur)\b/,
+  },
+  {
+    name: 'Parlante',
+    category: /^parlantes( port[aá]tiles)?$/i,
+    words:
+      /parlante|altavo[cz]|speaker|barra de sonido|soundbar|torre|bafle|subwoofer|minicomponente|\bparl\b/,
+  },
+  {
+    name: 'Consola de videojuegos',
+    category: /^consolas( de videojuegos)?$/i,
+    words: /consola|playstation|\bps ?[2345]\b|xbox|nintendo|steam deck/,
+  },
+  {
+    name: 'Herramienta eléctrica',
+    category: /^herramientas el[eé]ctricas$/i,
+    words:
+      /taladro|amoladora|sierra|atornillador|agujereadora|lijadora|soldadora|compresor|martillo|pulidora|fresadora|caladora|hidrolavadora|pistola/,
+  },
 ];
+
+// Se venden en las mismas categorías pero no son el aparato
+const ACCESSORY =
+  /^(accesorio|repuesto|funda|soporte|base|cable|cargador|filtro|bolsa|adaptador|correa|vidrio|film|lapiz|control|manguera|organizador|estante|mesa|carrito|cubre|protector|tapa|bateria|fuente|modulo|teclado|mouse|joystick|juego|memoria|mochila|bolso|cartucho|toner|tinta|holder|stylus|bandeja|cabezal|estuche)/;
+
+// Un combo o un usado se publica con el código de barras del aparato nuevo,
+// pero no cuesta lo mismo: compararlos sería engañar
+const NOT_THE_SAME =
+  /^(combo|kit|pack|set)\b|reacondicionad|refurbished|\busad[oa]s?\b/;
 
 // Donde el mismo nombre quiere decir otra cosa: cafeteras de aluminio,
 // muebles de cocina, accesorios...
@@ -50,7 +185,7 @@ const NOT_A_DEVICE =
   /accesorio|repuesto|cable|cartucho|toner|insumo|botella|bater[ií]as|niveles|tr[ií]pode|etiquetadora|plotter|3d|e-book|escritura|fijos|smartwatch/i;
 
 const DURABLE_SECTIONS =
-  /electro|tecno|hogar|bazar|jugue|textil|indument|calzado|ropa|moda|auto|libreri|libros|deport|aire libre|tiempo libre|jardin|celular|mueble|herramient|construc|ferreter|decora|rodado|audio|video|inform|climatiz|ilumin|reloj|joya|instrumento|termotanque|linea (blanca|marron)/;
+  /electro|tecno|hogar|bazar|jugue|textil|indument|calzado|ropa|moda|automotor|autos|blanco|mantel|camping|libreri|libros|deport|aire libre|tiempo libre|jardin|celular|mueble|herramient|construc|ferreter|decora|rodado|audio|video|inform|climatiz|ilumin|reloj|joya|instrumento|termotanque|linea (blanca|marron)/;
 
 // "Hogar y alimentos", "Nutrición y deportes": lo que se vende ahí se consume
 const CONSUMABLE_SECTIONS = /aliment|nutric|bebida/;
@@ -72,15 +207,35 @@ function matchCategory(path: string[]): string | null {
   if (CLEANING.test(path[0] ?? '') && path.length > 1) return null;
   if (path.some((name) => OTHER_THINGS.test(name))) return null;
   const last = path.at(-1) ?? '';
-  return CATEGORIES.find(([pattern]) => pattern.test(last))?.[1] ?? null;
+  return DEVICES.find((device) => device.category.test(last))?.name ?? null;
+}
+
+export type DeviceCheck = 'device' | 'something else' | 'not comparable';
+
+// Las tiendas con vendedores externos ponen fundas en "Lavarropas" y
+// bicicletas en "Celulares": se comprueba que el nombre diga lo que es
+export function checkDevice(category: string, name: string): DeviceCheck {
+  const text = plainText(name)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (NOT_THE_SAME.test(text)) return 'not comparable';
+  if (ACCESSORY.test(text)) return 'something else';
+  // "Lápiz para tablet" no es una tablet
+  const [subject] = text.split(/ (?:para|p) /);
+  const device = DEVICES.find((one) => one.name === category);
+  return device?.words.test(subject) ? 'device' : 'something else';
+}
+
+function plainText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 }
 
 // ¿Es algo que se consume o algo que dura? Lo dice la sección de la tienda.
 export function sectionKind(section: string): CategoryKind {
-  const text = section
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+  const text = plainText(section);
   return DURABLE_SECTIONS.test(text) && !CONSUMABLE_SECTIONS.test(text)
     ? 'durable'
     : 'consumable';
