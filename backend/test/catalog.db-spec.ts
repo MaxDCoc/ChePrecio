@@ -1,0 +1,339 @@
+// test/catalog.db-spec.ts
+import type { INestApplication } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Server } from 'http';
+import request from 'supertest';
+import type { DataSource } from 'typeorm';
+import { CatalogModule } from '../src/catalog/catalog.module';
+import { CatalogService } from '../src/catalog/catalog.service';
+import { refreshSummaries } from '../src/importers/shared/summaries';
+import { createTestDatabase } from './test-database';
+
+type Row = Record<string, unknown>;
+
+const HERE = 'lat=-34.6&lng=-58.4&km=5';
+
+describe('Catálogo', () => {
+  let app: INestApplication;
+  let db: DataSource;
+  let destroy: () => Promise<void>;
+
+  // Pide una ruta y devuelve lo que contesta
+  const get = async <T = Row>(path: string, status = 200): Promise<T> => {
+    const response = await request(app.getHttpServer() as Server)
+      .get(encodeURI(path))
+      .expect(status);
+    return response.body as T;
+  };
+
+  beforeAll(async () => {
+    let url: string;
+    ({ db, url, destroy } = await createTestDatabase());
+    await db.query(`
+      INSERT INTO sources (id, name, kind)
+        OVERRIDING SYSTEM VALUE VALUES
+        (1, 'SEPA', 'prices'), (2, 'ONU', 'lifespan'), (3, 'PROMPT', 'lifespan');
+      INSERT INTO categories (id, name, kind)
+        OVERRIDING SYSTEM VALUE VALUES
+        (1, 'Yerba', 'consumable'), (2, 'Lavarropas', 'durable'),
+        (3, 'Medias', 'durable'), (4, 'Notebook', 'durable');
+      INSERT INTO brands (id, key, name)
+        OVERRIDING SYSTEM VALUE VALUES (1, 'drean', 'Drean'), (2, 'bgh', 'BGH'),
+        (3, 'miele', 'Miele');
+      INSERT INTO chains (id, name)
+        OVERRIDING SYSTEM VALUE VALUES (1, 'Vea'), (2, 'Día'), (3, 'Coto');
+      INSERT INTO stores (id, chain_id, name, is_online, lat, lng)
+        OVERRIDING SYSTEM VALUE VALUES
+        (1, 1, 'Vea Centro', false, -34.601, -58.401),
+        (2, 2, 'Día Córdoba', false, -31.4, -64.2),
+        (3, 3, 'Coto Digital', true, NULL, NULL),
+        (4, 1, 'Vea Lejos', false, -34.62, -58.42);
+      INSERT INTO store_groups (id, fingerprint, store_ids)
+        OVERRIDING SYSTEM VALUE VALUES
+        (1, gen_random_uuid(), '{1,4}'), (2, gen_random_uuid(), '{2}'),
+        (3, gen_random_uuid(), '{3}');
+      INSERT INTO products
+        (id, name, brand_id, category_id, content_amount, content_unit)
+        OVERRIDING SYSTEM VALUE VALUES
+        (1, 'Yerba Unión 500 g', NULL, 1, 500, 'g'),
+        (2, 'Yerba Amanda 1 kg', NULL, 1, 1000, 'g'),
+        (3, 'Lavarropas Drean 7 kg', 1, 2, NULL, NULL),
+        (4, 'Lavarropas BGH 7,5kg', 2, 2, NULL, NULL),
+        (9, 'Alfajor con Yerba', NULL, 1, 50, 'g'),
+        (10, 'Lavarropas Drean 5 Kg', 1, 2, NULL, NULL),
+        (11, 'Yerba en caja de 20 x 1 kg', NULL, 1, 20000, 'g'),
+        (12, 'Medias de algodón', NULL, 3, NULL, NULL),
+        (13, 'Yerba que ya nadie vende', NULL, 1, 500, 'g'),
+        (14, 'Notebook cara', NULL, 4, NULL, NULL),
+        (15, 'Notebook barata', NULL, 4, NULL, NULL);
+      INSERT INTO products (id, name, category_id, category_is_estimated,
+          content_amount, content_unit)
+        OVERRIDING SYSTEM VALUE VALUES
+        (5, 'YBA SUELTA', 1, true, 1000, 'g'),
+        (6, 'YBA PRECIO VIEJO', 1, true, 1000, 'g'),
+        (7, 'LAV CANDY 7KG', 2, true, NULL, NULL),
+        (8, 'LAV PRECIO VIEJO 7KG', 2, true, NULL, NULL);
+      INSERT INTO product_codes (code, product_id) VALUES ('7790001', 1);
+      INSERT INTO prices
+        (product_id, group_id, source_id, list_cents, promo1_cents, promo1_text, valid_from)
+      VALUES
+        (1, 1, 1, 200000, NULL, NULL, '2026-12-23'),
+        (1, 2, 1, 150000, NULL, NULL, '2026-12-23'),
+        (1, 3, 1, 210000, 190000, '2do al 50%', '2026-12-23'),
+        (2, 1, 1, 300000, NULL, NULL, '2026-12-23'),
+        (3, 3, 1, 60000000, NULL, NULL, '2026-12-23'),
+        (4, 3, 1, 50000000, NULL, NULL, '2026-12-23'),
+        (5, 1, 1, 350000, NULL, NULL, '2026-12-23'),
+        (6, 1, 1, 40000, NULL, NULL, '2026-12-23'),
+        (7, 3, 1, 70000000, NULL, NULL, '2026-12-23'),
+        (8, 3, 1, 800000, NULL, NULL, '2026-12-23'),
+        (9, 1, 1, 90000, NULL, NULL, '2026-12-23'),
+        (10, 3, 1, 30000000, NULL, NULL, '2026-12-23'),
+        (11, 3, 1, 350000, NULL, NULL, '2026-12-23'),
+        (12, 3, 1, 500000, NULL, NULL, '2026-12-23'),
+        (14, 3, 1, 900000000, NULL, NULL, '2026-12-23'),
+        (15, 3, 1, 20000000, NULL, NULL, '2026-12-23');
+      INSERT INTO lifespans
+        (source_id, category_id, brand_id, years, sample_size)
+      VALUES (2, 2, NULL, 30, NULL), (3, 2, 1, 15, 300), (3, 2, 3, 3, 100);
+      INSERT INTO durability_scores
+        (source_id, category_id, brand_id, model, score, reliability, repairability)
+      VALUES (2, 2, 1, 'A', 8, 7, 9), (2, 2, 1, 'B', 7, 6, 8);
+      INSERT INTO failures (source_id, category_id, fault, cases, repaired) VALUES
+        (2, 2, 'No desagota', 40, 30), (2, 2, 'No enciende', 10, 2);
+      INSERT INTO payment_methods (id, issuer, kind)
+        OVERRIDING SYSTEM VALUE VALUES (1, 'Banco Nación', 'credit');
+      INSERT INTO promotions
+        (id, source_id, external_id, title, percent_off, weekdays, valid_from, valid_to)
+        OVERRIDING SYSTEM VALUE VALUES
+        (1, 1, 'a', 'Miércoles 20%', 20, '{3}', '2026-12-01', '2026-12-31'),
+        (2, 1, 'b', 'Jueves 30%', 30, '{4}', '2026-12-01', '2026-12-31'),
+        (3, 1, 'c', 'Vencida', 40, '{3}', '2026-11-01', '2026-11-30');
+      INSERT INTO promotion_chains VALUES (1, 1), (2, 1), (3, 1);
+      INSERT INTO promotion_payment_methods VALUES (1, 1);
+    `);
+    await refreshSummaries(db);
+
+    const module = await Test.createTestingModule({
+      imports: [
+        TypeOrmModule.forRoot({ type: 'postgres', url }),
+        CatalogModule,
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+  });
+  afterAll(async () => {
+    await app.close();
+    await destroy();
+  });
+
+  describe('buscar', () => {
+    const search = (text: string) =>
+      get<Row[]>(`/api/products?search=${text}`).then((rows) =>
+        rows.map((row) => row.name),
+      );
+
+    it('primero lo que empieza con lo buscado, sin lo que ya no se vende', async () => {
+      expect(await search('YERBA')).toEqual([
+        'Yerba Unión 500 g',
+        'Yerba Amanda 1 kg',
+        'Yerba en caja de 20 x 1 kg',
+        'Alfajor con Yerba',
+      ]);
+    });
+
+    it('no le importan los acentos ni el orden de las palabras', async () => {
+      expect(await search('union yerbá')).toEqual(['Yerba Unión 500 g']);
+    });
+
+    it('% y _ son letras comunes, no comodines', async () => {
+      expect(await search('%25%25')).toEqual([]);
+      expect(await search('y_rba')).toEqual([]);
+    });
+
+    it('cuenta las sucursales y toma el precio más bajo', async () => {
+      const [first] = await get<Row[]>('/api/products?search=yerba union');
+      expect(first).toMatchObject({ id: '1', places: 4, cents: 150000 });
+    });
+
+    it('rechaza una búsqueda de una letra', () =>
+      get('/api/products?search=y', 400));
+  });
+
+  describe('producto', () => {
+    it('por código de barras, con o sin ceros adelante', async () => {
+      for (const code of ['7790001', '0007790001']) {
+        expect(await get(`/api/products/barcode/${code}`)).toMatchObject({
+          id: '1',
+          contentAmount: 500,
+          category: { name: 'Yerba', kind: 'consumable', isEstimated: false },
+        });
+      }
+    });
+
+    it('responde aunque ya nadie lo venda', async () => {
+      expect(await get('/api/products/13')).toMatchObject({
+        places: 0,
+        cents: null,
+      });
+    });
+
+    it('avisa si no existe', async () => {
+      await get('/api/products/999', 404);
+      await get('/api/products/barcode/1234567', 404);
+      await get('/api/products/hola', 400);
+    });
+  });
+
+  describe('¿dónde está más barato?', () => {
+    type Offers = { offers: Row[]; promotions: Row[] };
+
+    it('cerca y online, no en otra provincia', async () => {
+      const { offers } = await get<Offers>(`/api/products/1/offers?${HERE}`);
+      expect(offers).toMatchObject([
+        { chain: 'Vea', cents: 200000, km: 0.1, offerText: null },
+        { chain: 'Coto', cents: 210000, km: null, offerCents: 190000 },
+      ]);
+    });
+
+    it('junta las sucursales con el mismo precio y muestra la más cercana', async () => {
+      const { offers } = await get<Offers>(`/api/products/1/offers?${HERE}`);
+      expect(offers[0]).toMatchObject({ branches: 2, lat: -34.601 });
+    });
+
+    it('sin ubicación, solo tiendas online', async () => {
+      const { offers } = await get<Offers>('/api/products/1/offers');
+      expect(offers.map((offer) => offer.chain)).toEqual(['Coto']);
+    });
+
+    it('pide latitud y longitud juntas, y que existan', async () => {
+      await get('/api/products/1/offers?lat=-34.6', 400);
+      await get('/api/products/1/offers?lat=-34.6&lng=200', 400);
+    });
+
+    it('promos de ese día: respeta el día de la semana y el vencimiento', async () => {
+      const { promotions } = await app
+        .get(CatalogService)
+        .findOffers('1', { lat: -34.6, lng: -58.4, km: 5 }, '2026-12-23');
+      expect(promotions).toMatchObject([
+        { title: 'Miércoles 20%', issuers: ['Banco Nación'], chainIds: [1] },
+      ]);
+    });
+  });
+
+  describe('¿cuál me conviene?', () => {
+    type Result = Row & { items: Row[]; sizes: Row[] };
+    const ids = (result: Result) => result.items.map((item) => item.id);
+
+    it('por kilo, sin los precios que no pueden ser', async () => {
+      const result = await get<Result>(`/api/categories/1/comparison?${HERE}`);
+      expect(result).toMatchObject({
+        kind: 'consumable',
+        unit: 'kg',
+        total: 4,
+      });
+      // Afuera el precio viejo (6) y la caja de 20 con precio de paquete (11)
+      expect(ids(result)).toEqual(['2', '5', '1', '9']);
+      expect(result.items[0]).toMatchObject({
+        centsPerUnit: 300000,
+        chain: 'Vea',
+        rank: 1,
+      });
+    });
+
+    it('el producto que se mira sale siempre, con su puesto', async () => {
+      const path = `/api/categories/1/comparison?${HERE}&productId=6`;
+      expect(ids(await get<Result>(path))).toContain('6');
+    });
+
+    it('por año: el más caro puede salir mejor', async () => {
+      const path = '/api/categories/2/comparison?productId=3';
+      const result = await get<Result>(path);
+      expect(result).toMatchObject({ kind: 'durable', size: 1, total: 3 });
+      expect(result.items).toMatchObject([
+        { id: '3', years: 15, isBrandData: true, durabilityScore: 7.5 },
+        { id: '4', isBrandData: false, durabilityScore: null },
+        { id: '7', categoryIsEstimated: true },
+      ]);
+    });
+
+    it('una marca sin datos usa el promedio del mismo estudio', async () => {
+      const { items } = await get<Result>('/api/categories/2/comparison');
+      // (15 años × 300 personas + 3 × 100) / 400, no los 30 de otro estudio
+      expect(items.find((item) => item.id === '4')).toMatchObject({
+        years: 12,
+        sources: 'PROMPT',
+      });
+    });
+
+    it('compara tamaños parecidos, o todos si se pide', async () => {
+      const path = '/api/categories/2/comparison';
+      const { sizes } = await get<Result>(path);
+      expect(sizes).toEqual([
+        { id: 0, label: 'Hasta 6 kg', products: 1 },
+        { id: 1, label: '6,5 a 8 kg', products: 4 },
+      ]);
+      expect(ids(await get<Result>(`${path}?size=0`))).toEqual(['10']);
+      expect(ids(await get<Result>(`${path}?size=-1`))).toContain('10');
+    });
+
+    it('sin tamaños no esconde lo barato de verdad', async () => {
+      const result = await get<Result>('/api/categories/4/comparison');
+      expect(ids(result)).toEqual(['15', '14']);
+    });
+
+    it('sin años de vida útil, solo dice el precio', async () => {
+      const { items } = await get<Result>('/api/categories/3/comparison');
+      expect(items).toMatchObject([{ years: null, centsPerYear: null }]);
+    });
+
+    it('cuánto se arregla', async () => {
+      const { repairs } = await get<Result>('/api/categories/2/comparison');
+      expect(repairs).toEqual([
+        { fault: 'No desagota', cases: 40, repairedPercent: 75 },
+        { fault: 'No enciende', cases: 10, repairedPercent: 20 },
+      ]);
+    });
+
+    it('avisa si la categoría no existe', () =>
+      get('/api/categories/99/comparison', 404));
+  });
+
+  it('categorías: las elegidas, en orden, o las que coinciden', async () => {
+    const names = (path: string) =>
+      get<Row[]>(path).then((rows) => rows.map((row) => row.name));
+    expect(await names('/api/categories')).toEqual([
+      'Yerba',
+      'Lavarropas',
+      'Notebook',
+    ]);
+    expect(await names('/api/categories?search=LAVA')).toEqual(['Lavarropas']);
+  });
+
+  it('el resumen se actualiza y olvida lo que ya no se vende', async () => {
+    const summaries = () =>
+      db.query<Row[]>('SELECT * FROM product_summaries ORDER BY product_id');
+    const before = await summaries();
+    await refreshSummaries(db);
+    expect(await summaries()).toEqual(before);
+
+    await db.query(
+      `UPDATE prices SET valid_to = '2026-12-23' WHERE product_id = 12`,
+    );
+    await refreshSummaries(db);
+    expect(await summaries()).toEqual(
+      before.filter((row) => row.product_id !== '12'),
+    );
+  });
+});

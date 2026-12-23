@@ -10,6 +10,8 @@ import { ENTITIES } from './entities';
 import { AuthModule } from './auth/auth.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { AiModule } from './ai/ai.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { databaseSsl } from './config/database-ssl';
 
 @Module({
   imports: [
@@ -29,7 +31,7 @@ import { AiModule } from './ai/ai.module';
         url: config.get<string>('DATABASE_URL'),
         entities: ENTITIES,
         synchronize: false,
-        ssl: { rejectUnauthorized: false },
+        ssl: databaseSsl(config.get<string>('DATABASE_URL', '')),
         logging: config.get('NODE_ENV') === 'development',
         // Carpeta donde van las migraciones
         migrations: [__dirname + '/migrations/*{.ts,.js}'],
@@ -39,6 +41,7 @@ import { AiModule } from './ai/ai.module';
     AuthModule,
     SupabaseModule,
     AiModule,
+    CatalogModule,
   ],
   controllers: [AppController],
   providers: [AppService],

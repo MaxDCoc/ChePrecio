@@ -11,6 +11,7 @@ import { OwnedItem } from './owned-item.entity';
 import { PaymentMethod } from './payment-method.entity';
 import { Price } from './price.entity';
 import { ProductCode } from './product-code.entity';
+import { ProductSummary } from './product-summary.entity';
 import { Product } from './product.entity';
 import { Promotion } from './promotion.entity';
 import { Scan } from './scan.entity';
@@ -31,6 +32,7 @@ export * from './owned-item.entity';
 export * from './payment-method.entity';
 export * from './price.entity';
 export * from './product-code.entity';
+export * from './product-summary.entity';
 export * from './product.entity';
 export * from './promotion.entity';
 export * from './scan.entity';
@@ -54,6 +56,7 @@ export const ENTITIES = [
   Price,
   ProductCode,
   Product,
+  ProductSummary,
   Promotion,
   Scan,
   Source,

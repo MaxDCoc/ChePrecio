@@ -8,6 +8,7 @@ import {
   replaceChainPrices,
 } from '../shared/prices';
 import { saveProducts } from '../shared/products';
+import { refreshSummaries } from '../shared/summaries';
 import { PriceCollector } from './price-collector';
 import { chainName, importOrder } from './sepa-chains';
 import {
@@ -84,6 +85,7 @@ export async function importSepa(
       .sort();
     if (dates.length > 0) await removeOldHistory(db, dates[dates.length - 1]);
     await removeUnusedGroups(db);
+    await refreshSummaries(db);
     return results;
   } finally {
     zip.close();

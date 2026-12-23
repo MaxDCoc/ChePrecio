@@ -19,6 +19,7 @@ const TABLES = [
   'payment_methods',
   'prices',
   'product_codes',
+  'product_summaries',
   'products',
   'promotion_chains',
   'promotion_payment_methods',
@@ -80,7 +81,7 @@ describe('Esquema de la base', () => {
     await destroy();
   });
 
-  it('crea las 22 tablas con la protección por fila activa', async () => {
+  it('crea las 23 tablas con la protección por fila activa', async () => {
     const rows = await db.query<{ tablename: string; rowsecurity: boolean }[]>(
       `SELECT tablename, rowsecurity FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'migrations'

@@ -1,27 +1,24 @@
 // src/importers/shared/database.ts
 import { config } from 'dotenv';
 import { DataSource } from 'typeorm';
+import { databaseSsl } from '../../config/database-ssl';
 import { ENTITIES } from '../../entities';
-
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 // Lo que comparten la conexión y una transacción
 export interface Database {
   query(sql: string, params?: unknown[]): Promise<unknown>;
 }
 
-// Los importadores se corren por consola: leen DATABASE_URL del .env.
-// Una base local no usa conexión cifrada; Supabase sí.
+// Los importadores se corren por consola: leen DATABASE_URL del .env
 export async function connect(): Promise<DataSource> {
   config({ quiet: true });
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('Falta DATABASE_URL');
-  const isLocal = LOCAL_HOSTS.includes(new URL(url).hostname);
   const db = new DataSource({
     type: 'postgres',
     url,
     entities: ENTITIES,
-    ssl: isLocal ? false : { rejectUnauthorized: false },
+    ssl: databaseSsl(url),
   });
   return db.initialize();
 }

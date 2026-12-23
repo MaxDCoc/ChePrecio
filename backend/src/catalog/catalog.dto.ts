@@ -1,0 +1,90 @@
+// src/catalog/catalog.dto.ts
+import { Type } from 'class-transformer';
+import {
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
+
+// Para comparar todos los tamaños juntos
+export const ALL_SIZES = -1;
+
+export class SearchDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  search: string;
+}
+
+export class FindCategoriesDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  search?: string;
+}
+
+export class ProductIdDto {
+  @Matches(/^\d{1,18}$/)
+  id: string;
+}
+
+export class BarcodeDto {
+  @Matches(/^\d{6,14}$/)
+  code: string;
+}
+
+export class CategoryIdDto {
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  @Max(2_147_483_647)
+  id: number;
+}
+
+// Sin ubicación solo se muestran las tiendas online. Latitud y longitud van
+// juntas: si llega una sola, es un error.
+export class PlaceDto {
+  @ValidateIf((place: PlaceDto) => place.lat != null || place.lng != null)
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @ValidateIf((place: PlaceDto) => place.lat != null || place.lng != null)
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.5)
+  @Max(50)
+  km: number = 5;
+}
+
+export class ComparisonDto extends PlaceDto {
+  // El producto que se está mirando: sale siempre, con su puesto
+  @IsOptional()
+  @Matches(/^\d{1,18}$/)
+  productId?: string;
+
+  // Uno de los grupos de tamaño que devuelve la comparación
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(ALL_SIZES)
+  @Max(9)
+  size?: number;
+}
