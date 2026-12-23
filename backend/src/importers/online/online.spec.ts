@@ -6,6 +6,7 @@ import {
   findModel,
   sectionKind,
 } from './durables';
+import { canBeIdentified } from './offer';
 import { readVtexProduct, type VtexProduct } from './vtex';
 
 function vtexProduct(
@@ -69,6 +70,14 @@ describe('tiendas VTEX', () => {
   it('ignora un precio anterior disparatado', () => {
     const [offer] = readVtexProduct(vtexProduct([[4650, 384298, 1]]));
     expect(offer).toMatchObject({ listCents: 465_000, promo1Cents: null });
+  });
+
+  it('un aparato sin código ni modelo no se puede identificar', () => {
+    const [offer] = readVtexProduct(vtexProduct([[500, 500, 1]]));
+    expect(canBeIdentified({ ...offer, barcode: null })).toBe(true);
+    const device = { ...offer, kind: 'durable' as const, barcode: null };
+    expect(canBeIdentified(device)).toBe(false);
+    expect(canBeIdentified({ ...device, model: 'PHLF64BN' })).toBe(true);
   });
 
   it('sin stock no hay oferta', () => {
@@ -146,6 +155,10 @@ describe('productos durables', () => {
   it.each([
     [['Electro y tecnología', 'TV y soportes', 'Smart TV'], 'Televisor'],
     [['Electro y Tecno', 'Limpieza Del Hogar', 'Aspiradoras'], 'Aspiradora'],
+    [['Climatización', 'Aires Acondicionados', 'Split'], 'Aire acondicionado'],
+    [['Informática', 'Impresoras', 'Impresoras Láser'], 'Impresora'],
+    [['Informática', 'Impresoras', 'Toners'], null],
+    [['Celulares', 'Celulares', 'Cargadores y cables'], null],
     [['Hogar', 'Bazar', 'Cafeteras'], null],
     [['Almacén', 'Arroz'], null],
   ])('%j → %s', (path, category) => {
@@ -174,9 +187,14 @@ describe('productos durables', () => {
     expect(findModel(name)).toBe(model);
   });
 
-  it('la sección dice si algo se consume o dura', () => {
-    expect(sectionKind('Almacén')).toBe('consumable');
-    expect(sectionKind('PEQUEÑOS ELECTRODOMESTICOS')).toBe('durable');
+  it.each([
+    ['Almacén', 'consumable'],
+    ['Hogar y Alimentos', 'consumable'],
+    ['Medicamentos Venta Libre', 'consumable'],
+    ['PEQUEÑOS ELECTRODOMESTICOS', 'durable'],
+    ['LINEA BLANCA', 'durable'],
+  ])('la sección "%s" es de algo %s', (section, kind) => {
+    expect(sectionKind(section)).toBe(kind);
   });
 });
 

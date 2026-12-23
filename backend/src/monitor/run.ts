@@ -1,7 +1,8 @@
 // src/monitor/run.ts
 // Uso: npm run db:check
-// Consulta la base como lo haría la app. Hacerlo todos los días evita que
-// Supabase la pause, y si algo anda mal termina con error para que avise.
+// Consulta la base como lo haría la app. Corre cuatro veces por día desde
+// GitHub (.github/workflows/base-de-datos.yml) para que Supabase no la pause.
+// Si algo anda mal termina con error, y GitHub avisa.
 import { connect } from '../importers/shared/database';
 import { getDatabaseStatus } from './database-status';
 

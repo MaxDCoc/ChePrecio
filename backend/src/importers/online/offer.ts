@@ -20,6 +20,16 @@ export interface OnlineOffer extends PriceTag {
   url: string;
 }
 
+// Un aparato sin código de barras ni modelo no se puede comparar con el de
+// otra tienda. Con la comida suelta (tomates, asado) alcanza el nombre.
+export function canBeIdentified(offer: OnlineOffer): boolean {
+  return (
+    offer.barcode !== null ||
+    offer.model !== null ||
+    offer.kind === 'consumable'
+  );
+}
+
 // Precios de relleno: nadie vende algo a $1 ni a $99.999.999
 const MIN_CENTS = 1_000;
 const MAX_CENTS = 9_999_999_900;

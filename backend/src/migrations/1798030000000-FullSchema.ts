@@ -29,6 +29,12 @@ const TABLES = [
   'item_checks',
 ];
 
+// Ofertas que piden algo a cambio: "Llevando 2 unidades", "3x2", "2do al
+// 50%", "1 pago 20%", "socios del club"
+const NEEDS_SOMETHING =
+  'llevando|unidades|socio|club|comunidad|tarjeta|jubilad|' +
+  '\\d ?x ?\\d|\\d ?(do|da|er|ra)\\M|\\d ?pago';
+
 // La base completa de ChePrecio. Necesita PostgreSQL 15 o más nuevo.
 // Los importes van en centavos y en bigint: con integer el tope sería
 // de $21 millones.
@@ -228,6 +234,24 @@ export class FullSchema1798030000000 implements MigrationInterface {
 
     // Para limpiar los grupos que ningún precio usa
     await queryRunner.query(`CREATE INDEX prices_group ON prices (group_id)`);
+
+    // Los precios de hoy, ya resueltos. final_cents: lo que paga cualquiera
+    // que compra uno. offer_cents: la oferta que pide algo a cambio.
+    await queryRunner.query(`
+      CREATE VIEW current_prices WITH (security_invoker = true) AS
+      SELECT id, product_id, group_id, source_id, url, valid_from, list_cents,
+        LEAST(list_cents,
+          CASE WHEN promo1_text ~* '${NEEDS_SOMETHING}' THEN NULL
+            ELSE promo1_cents END,
+          CASE WHEN promo2_text ~* '${NEEDS_SOMETHING}' THEN NULL
+            ELSE promo2_cents END) AS final_cents,
+        CASE WHEN promo2_text ~* '${NEEDS_SOMETHING}' THEN promo2_cents
+          WHEN promo1_text ~* '${NEEDS_SOMETHING}' THEN promo1_cents
+          END AS offer_cents,
+        CASE WHEN promo2_text ~* '${NEEDS_SOMETHING}' THEN promo2_text
+          WHEN promo1_text ~* '${NEEDS_SOMETHING}' THEN promo1_text
+          END AS offer_text
+      FROM prices WHERE valid_to IS NULL`);
 
     // ── Medios de pago ────────────────────────────────────
     await queryRunner.query(`
@@ -452,6 +476,7 @@ export class FullSchema1798030000000 implements MigrationInterface {
   // No recupera las tablas de la primera versión: se vuelven a crear vacías
   // desde el historial de git si hicieran falta
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query('DROP VIEW current_prices');
     for (const table of [...TABLES].reverse()) {
       await queryRunner.dropTable(table);
     }

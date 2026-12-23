@@ -3,7 +3,7 @@ import { fetchText } from '../shared/http';
 import { isUniversalCode, normalizeCode } from '../shared/product-code';
 import { cleanText, toCents } from '../shared/text';
 import { findDurableCategory, findModel, sectionKind } from './durables';
-import { isRealPrice, type OnlineOffer } from './offer';
+import { canBeIdentified, isRealPrice, type OnlineOffer } from './offer';
 
 // Coto no informa sus precios al SEPA: salen de su tienda online,
 // que entrega el catálogo completo en páginas.
@@ -30,7 +30,9 @@ export async function fetchCoto(): Promise<OnlineOffer[]> {
     const page = findProductList(JSON.parse(text ?? 'null'));
     if (!page) throw new Error('Coto cambió el formato de su catálogo');
     total = page.totalNumRecs;
-    offers.push(...page.records.flatMap((record) => readCotoRecord(record)));
+    offers.push(
+      ...page.records.flatMap(readCotoRecord).filter(canBeIdentified),
+    );
   }
   return offers;
 }

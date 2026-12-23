@@ -1,13 +1,14 @@
 # .github/workflows/base-de-datos.yml
 name: Monitor de la base
 
-# Supabase pausa las bases gratis que nadie usa durante una semana.
-# Esto la consulta todos los días. Si no responde o tiene un problema, el
-# pipeline falla y GitHub manda un mail.
+# Supabase pausa las bases gratis con poco uso: pide "unas pocas consultas
+# cada día". Esto hace varias, cuatro veces por día. Si la base no responde
+# o tiene un problema, el pipeline falla y GitHub manda un mail.
+# https://supabase.com/docs/guides/platform/free-project-pausing
 on:
   schedule:
-    - cron: '17 11 * * *'   # todos los días a las 8:17 de Argentina
-  workflow_dispatch:         # también se puede correr a mano
+    - cron: '17 5,11,17,23 * * *'   # 2:17, 8:17, 14:17 y 20:17 de Argentina
+  workflow_dispatch:                 # también se puede correr a mano
 
 permissions:
   contents: read

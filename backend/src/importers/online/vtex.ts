@@ -9,7 +9,7 @@ import {
   findModel,
   sectionKind,
 } from './durables';
-import { isRealPrice, type OnlineOffer } from './offer';
+import { canBeIdentified, isRealPrice, type OnlineOffer } from './offer';
 
 // VTEX es la plataforma que usan casi todas las tiendas online argentinas:
 // el mismo catálogo público para todas, cambia solo la dirección.
@@ -71,7 +71,11 @@ export async function fetchDurables(host: string): Promise<OnlineOffer[]> {
   for (const branch of branches) {
     for (let from = 0; from < MAX_RESULTS; from += PAGE) {
       const products = await search(host, `fq=C:${branch}`, from);
-      offers.push(...products.flatMap(readVtexProduct));
+      offers.push(
+        ...products
+          .flatMap(readVtexProduct)
+          .filter((offer) => offer.isOwnCategory && canBeIdentified(offer)),
+      );
       if (products.length < PAGE) break;
     }
   }

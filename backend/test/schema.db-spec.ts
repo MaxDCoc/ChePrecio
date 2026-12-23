@@ -126,6 +126,40 @@ describe('Esquema de la base', () => {
     expect(await count('prices')).toBe(2);
   });
 
+  it.each([
+    ['20% de descuento con cualquier medio de pago', 800, null],
+    ['Promo A valida desde el 18/12/2026 hasta 27/12/2026', 800, null],
+    ['Precio Promocional Exclusivo DIA en Sucursales Indicadas', 800, null],
+    ['Llevando 2 unidades - Vigencia: Desde el 16/12/2026', 1000, 800],
+    ['33% de descuento. 3X2 VINOS EN BOTELLA', 1000, 800],
+    ['25% de descuento. 2DO AL 50% AQUARIUS', 1000, 800],
+    ['1 Pago 20%', 1000, 800],
+    [null, 1000, null],
+  ])('precio de hoy con la promo "%s"', async (text, final, offer) => {
+    const item = await insert('products', { name: 'Con promo' });
+    await insert('prices', {
+      product_id: item,
+      group_id: group,
+      source_id: source,
+      list_cents: 1000,
+      promo1_cents: text && 800,
+      promo1_text: text,
+      valid_from: '2026-12-22',
+    });
+    const rows = await db.query<Row[]>(
+      `SELECT final_cents::int, offer_cents::int, offer_text
+       FROM current_prices WHERE product_id = $1`,
+      [item],
+    );
+    expect(rows).toEqual([
+      {
+        final_cents: final,
+        offer_cents: offer,
+        offer_text: offer && text,
+      },
+    ]);
+  });
+
   it('guarda importes de más de $21 millones y los lee como número', async () => {
     const other = await insert('products', { name: 'Notebook' });
     const id = await insert('prices', {

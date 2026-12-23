@@ -42,10 +42,25 @@ const CATEGORIES: [RegExp, string][] = [
 const OTHER_THINGS =
   /accesorio|repuesto|funda|mueble|bazar|supermercado|internacional|profesional|autos|no usar/i;
 
+// Lo que se vende junto a los aparatos pero no es uno
+const NOT_A_DEVICE =
+  /accesorio|repuesto|cable|cartucho|toner|insumo|botella|bater[ií]as|niveles|tr[ií]pode|etiquetadora|plotter|3d|e-book|escritura|fijos|smartwatch/i;
+
 const DURABLE_SECTIONS =
-  /electro|tecno|hogar|bazar|jugue|textil|indument|calzado|autom|auto|libr|deport|aire libre|jardin|celular|mueble|herramient|ferreter|blanco|decora|rodado|audio|video|inform|climatiz|linea marron/;
+  /electro|tecno|hogar|bazar|jugue|textil|indument|calzado|ropa|moda|auto|libreri|libros|deport|aire libre|tiempo libre|jardin|celular|mueble|herramient|construc|ferreter|decora|rodado|audio|video|inform|climatiz|ilumin|reloj|joya|instrumento|termotanque|linea (blanca|marron)/;
+
+// "Hogar y alimentos", "Nutrición y deportes": lo que se vende ahí se consume
+const CONSUMABLE_SECTIONS = /aliment|nutric|bebida/;
 
 export function findDurableCategory(path: string[]): string | null {
+  const last = path.at(-1) ?? '';
+  const exact = matchCategory(path);
+  if (exact || NOT_A_DEVICE.test(last)) return exact;
+  // En "Aires acondicionados / Split", qué es lo dice el nombre de arriba
+  return matchCategory(path.slice(0, -1));
+}
+
+function matchCategory(path: string[]): string | null {
   if (path.some((name) => OTHER_THINGS.test(name))) return null;
   const last = path.at(-1) ?? '';
   return CATEGORIES.find(([pattern]) => pattern.test(last))?.[1] ?? null;
@@ -57,7 +72,9 @@ export function sectionKind(section: string): CategoryKind {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-  return DURABLE_SECTIONS.test(text) ? 'durable' : 'consumable';
+  return DURABLE_SECTIONS.test(text) && !CONSUMABLE_SECTIONS.test(text)
+    ? 'durable'
+    : 'consumable';
 }
 
 export interface CategoryNode {
@@ -75,7 +92,7 @@ export function findDurableBranches(tree: CategoryNode[]): string[] {
     const branch = `${ids}${node.id}/`;
     const inside = node.children.flatMap((child) => walk(child, branch, here));
     if (inside.length > 0) return inside;
-    return findDurableCategory(here) ? [branch] : [];
+    return matchCategory(here) ? [branch] : [];
   };
   return tree.flatMap((node) => walk(node, '/', []));
 }
