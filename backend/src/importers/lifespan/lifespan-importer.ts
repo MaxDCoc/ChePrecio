@@ -5,7 +5,13 @@ import { brandKey } from '../shared/brand';
 import { saveCategories } from '../shared/categories';
 import { findSourceId, recordRun, sendRows } from '../shared/database';
 import { saveBrands } from '../shared/products';
-import { EWASTE_GUIDE, HOP_STUDY, weibullMean } from './general-studies';
+import { DURABILITY_SOURCE, type DurabilityScore } from './durability-index';
+import {
+  EWASTE_GUIDE,
+  HOP_STUDY,
+  PERU_STUDY,
+  weibullMean,
+} from './general-studies';
 import { PROMPT_STUDY } from './prompt-study';
 import { countRepairs } from './repairs';
 
@@ -66,6 +72,19 @@ export async function importLifespans(db: DataSource): Promise<number> {
       notes: 'Años de uso promedio',
     }),
   );
+  const peru = PERU_STUDY.map(
+    ([category, years, notes]): Lifespan => ({
+      category,
+      brand: null,
+      years,
+      sample: null,
+      region: 'Perú',
+      studyYear: 2024,
+      notes: ['Estimación a partir de una encuesta', notes]
+        .filter(Boolean)
+        .join('. '),
+    }),
+  );
 
   await saveLifespans(db, byBrand, {
     name: 'PROMPT',
@@ -80,7 +99,12 @@ export async function importLifespans(db: DataSource): Promise<number> {
     name: 'HOP',
     url: 'https://www.halteobsolescence.org/durabilite-appareils-obsolescence',
   });
-  return byBrand.length + guide.length + france.length;
+  await saveLifespans(db, peru, {
+    name: 'Encuesta de hogares de Perú (PUCP)',
+    url: 'https://doi.org/10.21203/rs.3.rs-10399538/v1',
+    license: 'CC BY 4.0',
+  });
+  return byBrand.length + guide.length + france.length + peru.length;
 }
 
 async function saveLifespans(
@@ -120,6 +144,44 @@ async function saveLifespans(
       ],
     );
     await recordRun(tx, sourceId, today(), rows.length, rows.length);
+  });
+}
+
+export async function importScores(
+  db: DataSource,
+  scores: DurabilityScore[],
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const sourceId = await findSourceId(tx, DURABILITY_SOURCE);
+    const categories = await saveCategories(
+      tx,
+      scores.map((score) => score.category),
+      'durable',
+    );
+    const brands = await saveBrands(
+      tx,
+      scores.map((score) => score.brand),
+    );
+    await sendRows(
+      tx,
+      scores,
+      `INSERT INTO durability_scores (source_id, category_id, brand_id, model,
+         score, reliability, repairability)
+       SELECT ${sourceId}, n.* FROM unnest($1::int[], $2::int[], $3::text[],
+         $4::numeric[], $5::numeric[], $6::numeric[]) AS n
+       ON CONFLICT (category_id, brand_id, model, source_id)
+       DO UPDATE SET score = excluded.score, reliability = excluded.reliability,
+         repairability = excluded.repairability`,
+      (score) => [
+        categories.get(score.category),
+        brands.get(brandKey(score.brand)),
+        score.model,
+        score.score.toFixed(1),
+        score.reliability.toFixed(1),
+        score.repairability.toFixed(1),
+      ],
+    );
+    await recordRun(tx, sourceId, today(), scores.length, scores.length);
   });
 }
 

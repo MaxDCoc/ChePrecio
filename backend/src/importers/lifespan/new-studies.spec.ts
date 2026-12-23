@@ -45,6 +45,21 @@ describe('chooseStudies', () => {
   });
 });
 
+describe('estudios ya revisados', () => {
+  it('no se vuelven a avisar', () => {
+    const chosen = chooseStudies(
+      [
+        study('Lifespan of Appliances from Peruvian Survey Data'),
+        study('US Appliance Lifespan by State, Brand and Common Issue'),
+        study('Indice de durabilité - Téléviseur (XIAOMI)'),
+        study('Laptop lifetime'),
+      ],
+      '2026-09-15',
+    );
+    expect(chosen.map((s) => s.title)).toEqual(['Laptop lifetime']);
+  });
+});
+
 describe('describeStudies', () => {
   it('un título no puede romper el aviso ni nombrar a nadie', () => {
     const text = describeStudies(

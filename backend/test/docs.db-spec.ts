@@ -68,6 +68,9 @@ describe('Consultas de docs/base-de-datos.md', () => {
         (4, 3, 1, 50000000, NULL, NULL, '2026-12-23');
       INSERT INTO lifespans (source_id, category_id, brand_id, years) VALUES
         (2, 2, NULL, 10), (3, 2, 1, 15);
+      INSERT INTO durability_scores
+        (source_id, category_id, brand_id, model, score, reliability, repairability)
+      VALUES (2, 2, 1, 'A', 8, 7, 9), (2, 2, 1, 'B', 7, 6, 8);
       INSERT INTO failures (source_id, category_id, fault, cases, repaired) VALUES
         (2, 2, 'No desagota', 40, 30), (2, 2, 'No enciende', 10, 2);
       INSERT INTO payment_methods (id, issuer, kind)
@@ -122,8 +125,20 @@ describe('Consultas de docs/base-de-datos.md', () => {
   it('cuál conviene por año: el más caro puede salir mejor', async () => {
     const title = '¿Cuál me conviene? Para lo que dura';
     expect(await run(title, [2])).toMatchObject([
-      { id: '3', years: '15.0', is_brand_data: true, sources: 'PROMPT' },
-      { id: '4', years: '10.0', is_brand_data: false, sources: 'ONU' },
+      {
+        id: '3',
+        years: '15.0',
+        is_brand_data: true,
+        sources: 'PROMPT',
+        durability_score: '7.5',
+      },
+      {
+        id: '4',
+        years: '10.0',
+        is_brand_data: false,
+        sources: 'ONU',
+        durability_score: null,
+      },
     ]);
   });
 

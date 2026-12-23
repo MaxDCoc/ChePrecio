@@ -81,7 +81,7 @@ const CATALOGS: Catalog[] = [
   {
     // Francia obliga a cada fabricante a publicar qué nota sacan sus aparatos
     name: 'Unión Europea',
-    searches: ['"indice de durabilité"', '"indice de réparabilité"'],
+    searches: ['"indice de réparabilité"'],
     url: (words) =>
       'https://data.europa.eu/api/hub/search/search?filter=dataset&limit=50' +
       `&sort=issued%2Bdesc&q=${encodeURIComponent(words)}`,
@@ -109,6 +109,11 @@ const PRODUCT =
 const LASTS =
   /life ?spans?\b|life ?times?\b|service life|useful life|durabil|longevity|obsolescen|reparabil|repairab|repair rate|reliability rank|vida [uú]til|replacement (cycle|age|behaviou?r)/i;
 
+// Los que ya miramos. El índice de durabilidad y la encuesta de Perú están
+// cargados. El de EE.UU. no: su ficha aclara que no son mediciones.
+const REVIEWED =
+  /indice de durabilit|peruvian survey data|appliance lifespan by state/i;
+
 const FRENCH_INDEX = /indice de (durabilit|r[ée]parabilit)/i;
 
 // Tiene que hablar de un aparato y de cuánto dura. El buscador devuelve
@@ -124,7 +129,8 @@ export function chooseStudies(studies: Study[], since: string): Study[] {
       .toLowerCase()
       .replace(/[^\p{L}\d]+/gu, ' ')
       .trim();
-    if (study.date < since || !isAboutLifespan(study.title)) continue;
+    if (study.date < since || REVIEWED.test(study.title)) continue;
+    if (!isAboutLifespan(study.title)) continue;
     if (!byTitle.has(key)) byTitle.set(key, study);
   }
   return [...byTitle.values()].sort((a, b) => b.date.localeCompare(a.date));

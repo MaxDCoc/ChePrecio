@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import {
   importLifespans,
   importRepairs,
+  importScores,
 } from '../src/importers/lifespan/lifespan-importer';
 import { createTestDatabase } from './test-database';
 
@@ -30,7 +31,7 @@ describe('Importador de duración y reparaciones', () => {
        WHERE c.name = 'Lavarropas' AND (b.name = 'Miele' OR b.id IS NULL)
        ORDER BY l.years DESC`,
     );
-    // Tres fuentes distintas para el mismo producto
+    // Cuatro fuentes distintas para el mismo producto
     expect(rows).toEqual([
       { source: 'PROMPT', brand: 'Miele', years: 15.8 },
       {
@@ -38,8 +39,32 @@ describe('Importador de duración y reparaciones', () => {
         brand: null,
         years: 11.8,
       },
+      {
+        source: 'Encuesta de hogares de Perú (PUCP)',
+        brand: null,
+        years: 9.7,
+      },
       { source: 'HOP', brand: null, years: 8.1 },
     ]);
+  });
+
+  it('guarda los puntajes de durabilidad y los actualiza', async () => {
+    const score = {
+      category: 'Lavarropas',
+      brand: 'Candy',
+      model: 'CSTG 28TMVE/1-47',
+      score: 8.1,
+      reliability: 7.5,
+      repairability: 8.7,
+    };
+    await importScores(db, [score]);
+    await importScores(db, [{ ...score, score: 8.4 }]);
+    expect(
+      await db.query(
+        `SELECT b.name AS brand, d.model, d.score::float AS score
+         FROM durability_scores d JOIN brands b ON b.id = d.brand_id`,
+      ),
+    ).toEqual([{ brand: 'Candy', model: 'CSTG 28TMVE/1-47', score: 8.4 }]);
   });
 
   it('guarda las reparaciones y se puede repetir', async () => {

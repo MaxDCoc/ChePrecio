@@ -45,6 +45,25 @@ export const HOP_STUDY: [string, number, number][] = [
   ['Lavarropas', 8.1, 2024],
 ];
 
+// Años que dura en manos de quien lo compró nuevo, según la encuesta nacional
+// de hogares de Perú (ENAHO, 2008 a 2024), figura 4. Es el estudio más cercano
+// a Argentina, pero sale de un modelo y todavía no pasó revisión de otros
+// investigadores: no mide aparato por aparato.
+// [categoría, años, aclaración]
+export const PERU_STUDY: [string, number, string?][] = [
+  ['Radio', 11.5],
+  ['Televisor', 8.9],
+  ['Equipo de audio', 10.1],
+  ['Computadora de escritorio', 6.7, 'Grupo: computadoras'],
+  ['Notebook', 6.7, 'Grupo: computadoras'],
+  ['Plancha', 11.2],
+  ['Licuadora', 11.3],
+  ['Cocina y horno', 10.7],
+  ['Heladera', 13.0],
+  ['Lavarropas', 9.7],
+  ['Microondas', 8.5],
+];
+
 // Promedio de una distribución de Weibull: escala × Γ(1 + 1/forma)
 export function weibullMean(shape: number, scale: number): number {
   return scale * gamma(1 + 1 / shape);
