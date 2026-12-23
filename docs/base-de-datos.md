@@ -174,6 +174,8 @@ LIMIT 50
 
 `$1`: cadena. `$2`: fecha.
 
+Hay promos sin cadena: valen en "comercios adheridos", sin decir cuáles. No salen en esta consulta; si se muestran, tiene que ser aparte y con esa aclaración.
+
 ```sql
 SELECT p.id, p.title, p.percent_off, p.installments, p.interest_free,
   p.cap_cents, p.cap_period, p.min_cents, p.channel, p.url,

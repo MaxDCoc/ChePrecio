@@ -30,7 +30,8 @@ const DEVICES: Device[] = [
   {
     name: 'Heladera',
     category: /^heladeras?$|^heladera (no frost|c[ií]clica)$/i,
-    words: /heladera|refrigerador|frigobar|side by side|\bhela?\b/,
+    words:
+      /^(?!.*(maquillaje|cosmetico|make ?up)).*(heladera|refrigerador|frigobar|side by side|\bhela?\b)/,
   },
   {
     name: 'Freezer',
@@ -159,13 +160,13 @@ const DEVICES: Device[] = [
     name: 'Herramienta eléctrica',
     category: /^herramientas el[eé]ctricas$/i,
     words:
-      /taladro|amoladora|sierra|atornillador|agujereadora|lijadora|soldadora|compresor|martillo|pulidora|fresadora|caladora|hidrolavadora|pistola/,
+      /taladro|amoladora|sierra|atornillador|agujereadora|lijadora|soldadora|compresor|martillo|pulidora|fresadora|caladora|hidrolavadora|pistola (?!encoladora)/,
   },
 ];
 
 // Se venden en las mismas categorías pero no son el aparato
 const ACCESSORY =
-  /^(accesorio|repuesto|funda|soporte|base|cable|cargador|filtro|bolsa|adaptador|correa|vidrio|film|lapiz|control|manguera|organizador|estante|mesa|carrito|cubre|protector|tapa|bateria|fuente|modulo|teclado|mouse|joystick|juego|memoria|mochila|bolso|cartucho|toner|tinta|holder|stylus|bandeja|cabezal|estuche)/;
+  /^(accesorio|repuesto|funda|soporte|base|cable|cargador|filtro|bolsa|adaptador|correa|vidrio|film|lapiz|control|manguera|organizador|estante|mesa|carrito|cubre|protector|tapa|bateria|fuente|modulo|teclado|mouse|joystick|juego|memoria|mochila|bolso|cartucho|toner|tinta|holder|stylus|bandeja|cabezal|estuche|canasta|canasto)/;
 
 // Un combo o un usado se publica con el código de barras del aparato nuevo,
 // pero no cuesta lo mismo: compararlos sería engañar

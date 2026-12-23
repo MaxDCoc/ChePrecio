@@ -6,7 +6,7 @@ const CHAINS: [RegExp, string[]][] = [
   [/\bvea\b/i, ['Vea']],
   [/\bdisco\b/i, ['Disco']],
   [/^jumbo\b/i, ['Jumbo']],
-  [/cooperativa ?obrera/i, ['Cooperativa Obrera']],
+  [/cooperativa ?obrera|super ?coop/i, ['Cooperativa Obrera']],
   [/^(super(mercados?)? )?d[ií]a$/i, ['Día']],
   [/grupo farmacity/i, ['Farmacity', 'Simplicity']],
   [/farmacity/i, ['Farmacity']],
