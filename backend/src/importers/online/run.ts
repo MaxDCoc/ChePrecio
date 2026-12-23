@@ -1,14 +1,27 @@
 // src/importers/online/run.ts
-// Uso: npm run import:online -- [carpeta para guardar lo que baja]
+// Uso: npm run import:online -- [--solo Tienda] [--sin Tienda] [carpeta]
+// En la carpeta guarda lo que baja, para no empezar de cero si se corta
+import { parseArgs } from 'util';
 import { removeUnusedGroups } from '../shared/prices';
 import { runImporter } from '../shared/run-importer';
 import { fetchStores } from './fetch-stores';
 import { recordFailure, saveOnlineStore } from './online-importer';
+import { chooseStores } from './stores';
 
-runImporter(async (db, [folder]) => {
+runImporter(async (db, args) => {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      solo: { type: 'string', multiple: true },
+      sin: { type: 'string', multiple: true },
+    },
+  });
+  const stores = chooseStores(values);
   const today = new Date().toISOString().slice(0, 10);
   // Se bajan todas juntas, pero se guardan de a una y en orden
-  for (const { store, offers, error } of await fetchStores(db, folder)) {
+  const fetched = await fetchStores(db, stores, positionals[0]);
+  for (const { store, offers, error } of fetched) {
     if (offers) {
       const saved = await saveOnlineStore(db, store, offers, today);
       console.log(`ok      ${store.name}: ${saved} precios`);

@@ -4,7 +4,7 @@ import { join } from 'path';
 import { type Database, select } from '../shared/database';
 import { isUniversalCode } from '../shared/product-code';
 import type { OnlineOffer } from './offer';
-import { ONLINE_STORES, type OnlineStore } from './stores';
+import type { OnlineStore } from './stores';
 
 export interface FetchedStore {
   store: OnlineStore;
@@ -12,18 +12,19 @@ export interface FetchedStore {
   error: string | null;
 }
 
-// Baja todas las tiendas a la vez, con pocos pedidos por tienda.
+// Baja las tiendas todas a la vez, con pocos pedidos por tienda.
 // Si una falla, las demás siguen.
 // Con una carpeta, guarda lo que bajó: si se corta, no empieza de cero.
 export async function fetchStores(
   db: Database,
+  stores: OnlineStore[],
   folder?: string,
   onDone: (result: FetchedStore) => void = () => {},
 ): Promise<FetchedStore[]> {
   const codes = await findKnownCodes(db);
   if (folder) await mkdir(folder, { recursive: true });
   return Promise.all(
-    ONLINE_STORES.map(async (store) => {
+    stores.map(async (store) => {
       const result = await fetchStore(store, codes, folder);
       onDone(result);
       return result;

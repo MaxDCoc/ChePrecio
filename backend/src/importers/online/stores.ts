@@ -60,3 +60,20 @@ export const ONLINE_STORES: OnlineStore[] = [
   vtexStore('Naldo', 'Naldo', 'www.naldo.com.ar', DURABLES),
   vtexStore('Frávega', 'Frávega', 'www.fravega.com', DURABLES),
 ];
+
+// Todas, solo algunas, o todas menos algunas
+export function chooseStores(
+  options: { solo?: string[]; sin?: string[] } = {},
+): OnlineStore[] {
+  const { solo, sin = [] } = options;
+  const names = ONLINE_STORES.map((store) => store.name);
+  const unknown = [...(solo ?? []), ...sin].filter((n) => !names.includes(n));
+  if (unknown.length > 0) {
+    throw new Error(
+      `No existe: ${unknown.join(', ')}. Hay: ${names.join(', ')}`,
+    );
+  }
+  return ONLINE_STORES.filter(
+    ({ name }) => !sin.includes(name) && (!solo || solo.includes(name)),
+  );
+}

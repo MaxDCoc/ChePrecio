@@ -1,6 +1,12 @@
 // src/importers/sepa/run.ts
-// Uso: npm run import:sepa -- ruta/al/sepa_2026-12-22.zip [otro.zip ...]
+// Uso: npm run import:sepa                      baja y carga el último
+//      npm run import:sepa -- archivo.zip ...   carga los que ya tenemos
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import type { DataSource } from 'typeorm';
 import { runImporter } from '../shared/run-importer';
+import { downloadLatestSepa } from './latest-file';
 import { type ChainResult, importSepa } from './sepa-importer';
 
 function print(result: ChainResult) {
@@ -13,13 +19,22 @@ function print(result: ChainResult) {
   );
 }
 
+async function load(db: DataSource, path: string) {
+  console.log(path);
+  const results = await importSepa(db, path, print);
+  if (results.some((result) => result.status === 'failed')) {
+    process.exitCode = 1;
+  }
+}
+
 runImporter(async (db, paths) => {
-  if (paths.length === 0) throw new Error('Falta la ruta del ZIP del SEPA');
-  for (const path of paths) {
-    console.log(path);
-    const results = await importSepa(db, path, print);
-    if (results.some((result) => result.status === 'failed')) {
-      process.exitCode = 1;
-    }
+  for (const path of paths) await load(db, path);
+  if (paths.length > 0) return;
+
+  const folder = await mkdtemp(join(tmpdir(), 'sepa-'));
+  try {
+    await load(db, await downloadLatestSepa(folder));
+  } finally {
+    await rm(folder, { recursive: true });
   }
 });

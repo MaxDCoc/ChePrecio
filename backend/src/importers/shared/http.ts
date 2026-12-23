@@ -1,26 +1,54 @@
 // src/importers/shared/http.ts
+import { createWriteStream } from 'fs';
+import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
+import type { ReadableStream } from 'stream/web';
 
 const HEADERS = { 'user-agent': 'Mozilla/5.0 (compatible; importer/1.0)' };
 const TIMEOUT_MS = 30_000;
+const FILE_TIMEOUT_MS = 600_000;
 const ATTEMPTS = 5;
 
-// Baja una página. Si el sitio no responde o está saturado, reintenta
-// esperando cada vez más. Null si la página no existe.
-export async function fetchText(url: string): Promise<string | null> {
+// Si el sitio no responde o está saturado, reintenta esperando cada vez más
+async function retry<T>(task: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await fetch(url, {
-        headers: HEADERS,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (response.status === 404) return null;
-      if (response.ok) return await response.text();
-      throw new Error(`${response.status} en ${url}`);
+      return await task();
     } catch (error) {
       if (attempt === ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
     }
   }
+}
+
+// Baja una página. Null si no existe.
+export async function fetchText(url: string): Promise<string | null> {
+  return retry(async () => {
+    const response = await fetch(url, {
+      headers: HEADERS,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${response.status} en ${url}`);
+    return response.text();
+  });
+}
+
+// Baja un archivo grande directo al disco, sin tenerlo entero en memoria
+export async function downloadFile(url: string, path: string): Promise<void> {
+  await retry(async () => {
+    const response = await fetch(url, {
+      headers: HEADERS,
+      signal: AbortSignal.timeout(FILE_TIMEOUT_MS),
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`${response.status} en ${url}`);
+    }
+    await pipeline(
+      Readable.fromWeb(response.body as ReadableStream),
+      createWriteStream(path),
+    );
+  });
 }
 
 // Procesa una lista de a pocos por vez, para no saturar el sitio
