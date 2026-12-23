@@ -1,5 +1,5 @@
 // src/importers/online/coto.ts
-import { fetchText } from '../shared/http';
+import { fetchOnce, retry } from '../shared/http';
 import { isUniversalCode, normalizeCode } from '../shared/product-code';
 import { cleanText, toCents } from '../shared/text';
 import { isRealPrice, type OnlineOffer } from './offer';
@@ -23,15 +23,24 @@ interface CotoDiscount {
 export async function fetchCoto(): Promise<OnlineOffer[]> {
   const offers: OnlineOffer[] = [];
   for (let from = 0, total = 1; from < total; from += PAGE) {
-    const text = await fetchText(
-      `${SITE}/categoria?format=json&No=${from}&Nrpp=${PAGE}`,
-    );
-    const page = findProductList(JSON.parse(text ?? 'null'));
-    if (!page) throw new Error('Coto cambió el formato de su catálogo');
+    const page = await retry(() => fetchPage(from));
     total = page.totalNumRecs;
     offers.push(...page.records.flatMap(readCotoRecord));
   }
   return offers;
+}
+
+// A veces contesta bien pero sin la lista de productos: se vuelve a pedir
+async function fetchPage(from: number): Promise<ProductList> {
+  const text = await fetchOnce(
+    `${SITE}/categoria?format=json&No=${from}&Nrpp=${PAGE}`,
+  );
+  const page = findProductList(JSON.parse(text ?? 'null'));
+  if (!page) {
+    const start = text?.slice(0, 200) ?? 'página inexistente';
+    throw new Error(`Coto no mandó los productos desde el ${from}: ${start}`);
+  }
+  return page;
 }
 
 interface ProductList {

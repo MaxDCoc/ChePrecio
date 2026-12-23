@@ -10,7 +10,7 @@ const FILE_TIMEOUT_MS = 600_000;
 const ATTEMPTS = 5;
 
 // Si el sitio no responde o está saturado, reintenta esperando cada vez más
-async function retry<T>(task: () => Promise<T>): Promise<T> {
+export async function retry<T>(task: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await task();
@@ -23,15 +23,18 @@ async function retry<T>(task: () => Promise<T>): Promise<T> {
 
 // Baja una página. Null si no existe.
 export async function fetchText(url: string): Promise<string | null> {
-  return retry(async () => {
-    const response = await fetch(url, {
-      headers: HEADERS,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`${response.status} en ${url}`);
-    return response.text();
+  return retry(() => fetchOnce(url));
+}
+
+// Igual, pero sin reintentar: para quien además revisa lo que llegó
+export async function fetchOnce(url: string): Promise<string | null> {
+  const response = await fetch(url, {
+    headers: HEADERS,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`${response.status} en ${url}`);
+  return response.text();
 }
 
 // Baja un archivo grande directo al disco, sin tenerlo entero en memoria
