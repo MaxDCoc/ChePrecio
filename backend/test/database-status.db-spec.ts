@@ -24,7 +24,7 @@ describe('Monitor de la base', () => {
 
   it('con precios está todo bien', async () => {
     await addPrice();
-    expect(await getDatabaseStatus(db)).toMatchObject({
+    expect(await getDatabaseStatus(db, '2026-12-23')).toMatchObject({
       prices: 1,
       lastImports: [{ source: 'SEPA', date: '2026-12-22' }],
       problems: [],
@@ -38,8 +38,23 @@ describe('Monitor de la base', () => {
 
   it('avisa si se está llenando', async () => {
     await addPrice();
-    const { problems } = await getDatabaseStatus(db, 1);
+    const { problems } = await getDatabaseStatus(db, '2026-12-23', 1);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('límite');
+  });
+
+  it('avisa si una fuente de precios dejó de actualizarse', async () => {
+    await addPrice();
+    const onTime = await getDatabaseStatus(db, '2026-12-29');
+    expect(onTime.problems).toEqual([]);
+    const late = await getDatabaseStatus(db, '2026-12-30');
+    expect(late.problems).toEqual(['SEPA no se actualiza desde el 2026-12-22']);
+  });
+
+  it('la vida útil puede pasar meses sin novedades', async () => {
+    await addPrice();
+    await db.query(`UPDATE sources SET kind = 'lifespan'`);
+    const { problems } = await getDatabaseStatus(db, '2027-03-01');
+    expect(problems).toEqual([]);
   });
 });
