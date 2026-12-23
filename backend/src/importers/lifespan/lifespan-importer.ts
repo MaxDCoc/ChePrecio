@@ -21,6 +21,13 @@ interface Lifespan {
 
 const ANY_FAULT = 'Cualquier falla';
 
+export const REPAIRS_SOURCE = {
+  name: 'Open Repair Alliance',
+  kind: 'repairs',
+  url: 'https://openrepair.org/open-data/downloads/',
+  license: 'CC BY-SA 4.0',
+};
+
 export async function importLifespans(db: DataSource): Promise<number> {
   const byBrand = Object.entries(PROMPT_STUDY).flatMap(([category, brands]) =>
     brands.map(
@@ -126,12 +133,7 @@ export async function importRepairs(
     createReadStream(csvPath),
   );
   await db.transaction(async (tx) => {
-    const sourceId = await findSourceId(tx, {
-      name: 'Open Repair Alliance',
-      kind: 'repairs',
-      url: 'https://openrepair.org/open-data/downloads/',
-      license: 'CC BY-SA 4.0',
-    });
+    const sourceId = await findSourceId(tx, REPAIRS_SOURCE);
     const categories = await saveCategories(
       tx,
       counts.map((count) => count.category),

@@ -1,0 +1,66 @@
+# .github/workflows/revisar-vida-util.yml
+name: Revisar vida útil
+
+# Cada tres meses carga la última edición de reparaciones y busca estudios
+# nuevos sobre cuánto duran los aparatos. Los que encuentra quedan anotados
+# en un issue para que alguien los lea: no se cargan solos.
+on:
+  schedule:
+    - cron: '0 12 1 1,4,7,10 *'   # 1 de enero, abril, julio y octubre, 9:00
+  workflow_dispatch:              # también se puede correr a mano
+
+permissions:
+  contents: read
+  issues: write
+  actions: write             # para el último paso
+
+jobs:
+  revisar:
+    name: Reparaciones y estudios nuevos
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Vida útil y reparaciones
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run import:lifespan
+
+      - name: Buscar estudios nuevos
+        if: ${{ !cancelled() }}
+        run: npm run find:studies -- 100 estudios.md
+
+      - name: Anotar lo que encontró
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f estudios.md ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "Vida útil: estudios nuevos ($(date +%Y-%m))" \
+              --body-file estudios.md
+          else
+            echo "No hay estudios nuevos"
+          fi
+
+      - name: Mantener activa esta tarea
+        if: ${{ !cancelled() }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable revisar-vida-util.yml --repo "$GITHUB_REPOSITORY"
