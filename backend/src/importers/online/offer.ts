@@ -1,9 +1,7 @@
 // src/importers/online/offer.ts
 import type { PriceTag } from '../shared/price-diff';
 
-export type CategoryKind = 'consumable' | 'durable';
-
-// Un producto a la venta en una tienda online
+// Un producto a la venta en una tienda online, tal como lo informa la tienda
 export interface OnlineOffer extends PriceTag {
   // Código de barras universal. Null si la tienda no lo informa.
   barcode: string | null;
@@ -11,23 +9,12 @@ export interface OnlineOffer extends PriceTag {
   storeCode: string;
   name: string;
   brand: string;
-  model: string | null;
-  category: string;
-  kind: CategoryKind;
-  // La categoría ya es una de las nuestras: no hay que traducirla
-  isOwnCategory: boolean;
+  // Lo que dice la ficha técnica, si tiene
+  modelField: string | null;
+  // De lo general a lo particular: ['Lavado', 'Lavarropas']
+  path: string[];
   imageUrl: string | null;
   url: string;
-}
-
-// Un aparato sin código de barras ni modelo no se puede comparar con el de
-// otra tienda. Con la comida suelta (tomates, asado) alcanza el nombre.
-export function canBeIdentified(offer: OnlineOffer): boolean {
-  return (
-    offer.barcode !== null ||
-    offer.model !== null ||
-    offer.kind === 'consumable'
-  );
 }
 
 // Precios de relleno: nadie vende algo a $1 ni a $99.999.999

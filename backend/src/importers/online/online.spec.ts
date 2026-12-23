@@ -1,4 +1,4 @@
-import { translateCategories } from './categories';
+import { canBeIdentified, classify, translateCategories } from './categories';
 import { readCotoRecord } from './coto';
 import {
   findDurableBranches,
@@ -6,7 +6,6 @@ import {
   findModel,
   sectionKind,
 } from './durables';
-import { canBeIdentified } from './offer';
 import { readVtexProduct, type VtexProduct } from './vtex';
 
 function vtexProduct(
@@ -40,10 +39,8 @@ describe('tiendas VTEX', () => {
         storeCode: '77',
         name: 'Arroz largo fino Gallo 1 kg',
         brand: 'Gallo',
-        model: null,
-        category: 'Arroz',
-        kind: 'consumable',
-        isOwnCategory: false,
+        modelField: null,
+        path: ['Almacén', 'Arroz'],
         imageUrl: 'https://tienda/arroz.jpg',
         url: 'https://tienda/arroz/p',
         listCents: 100_000,
@@ -73,11 +70,13 @@ describe('tiendas VTEX', () => {
   });
 
   it('un aparato sin código ni modelo no se puede identificar', () => {
-    const [offer] = readVtexProduct(vtexProduct([[500, 500, 1]]));
-    expect(canBeIdentified({ ...offer, barcode: null })).toBe(true);
-    const device = { ...offer, kind: 'durable' as const, barcode: null };
-    expect(canBeIdentified(device)).toBe(false);
-    expect(canBeIdentified({ ...device, model: 'PHLF64BN' })).toBe(true);
+    const [read] = readVtexProduct(vtexProduct([[500, 500, 1]]));
+    const loose = { ...read, barcode: null };
+    expect(canBeIdentified(classify(loose))).toBe(true);
+    const device = { ...loose, path: ['Lavado', 'Lavarropas'] };
+    expect(canBeIdentified(classify(device))).toBe(false);
+    const withModel = { ...device, modelField: 'PHLF64BN' };
+    expect(canBeIdentified(classify(withModel))).toBe(true);
   });
 
   it('sin stock no hay oferta', () => {
@@ -92,11 +91,26 @@ describe('tiendas VTEX', () => {
         categories: ['/Lavado/Lavarropas/'],
       }),
     );
-    expect(offer).toMatchObject({
+    expect(classify(offer)).toMatchObject({
       category: 'Lavarropas',
       kind: 'durable',
       isOwnCategory: true,
       model: 'PHLF64BN',
+    });
+  });
+
+  it.each([
+    [['Almacén', 'Arroz'], 'Arroz', 'consumable'],
+    [['Bebidas', 'Jugos', 'Listos'], 'Jugos: listos', 'consumable'],
+    [['Limpieza', 'Lavavajillas'], 'Limpieza: lavavajillas', 'consumable'],
+    [['Bazar', 'Cafeteras'], 'Bazar: cafeteras', 'durable'],
+  ])('clasifica %j', (path, category, kind) => {
+    const [offer] = readVtexProduct(vtexProduct([[500, 500, 1]]));
+    expect(classify({ ...offer, path })).toMatchObject({
+      category,
+      kind,
+      isOwnCategory: false,
+      model: null,
     });
   });
 });
@@ -126,8 +140,7 @@ describe('Coto', () => {
       {
         barcode: '7622201705299',
         name: 'Flan Royal Vainilla 16g',
-        category: 'Flanes',
-        kind: 'consumable',
+        path: ['Almacen', 'Flanes'],
         listCents: 184_000,
         promo1Cents: 119_600,
         promo1Text: '35%Dto',
@@ -199,25 +212,35 @@ describe('productos durables', () => {
 });
 
 describe('traducción de categorías', () => {
-  const offer = (category: string, current: string | null) => ({
-    category,
-    current,
-    isOwnCategory: false,
-  });
+  const offers = (category: string, ...current: (string | null)[]) =>
+    current.map((name) => ({ category, current: name, isOwnCategory: false }));
 
   it('usa la categoría donde ya está la mayoría', () => {
-    const result = translateCategories([
-      offer('Yerbas', 'Yerba mate'),
-      offer('Yerbas', 'Yerba mate'),
-      offer('Yerbas', 'Yerba mate'),
-      offer('Yerbas', 'Té'),
-      offer('Yerbas', null),
-    ]);
-    expect(result.get('Yerbas')).toBe('Yerba mate');
+    const mate = 'Yerba mate';
+    const result = translateCategories(
+      offers('Hierbas', mate, mate, mate, 'Té', null),
+      [mate, 'Té'],
+    );
+    expect(result.get('Hierbas')).toBe(mate);
   });
 
-  it('con pocos casos no traduce', () => {
-    const result = translateCategories([offer('Yerbas', 'Té')]);
-    expect(result.size).toBe(0);
+  it('no repite una categoría por un plural o una mayúscula', () => {
+    const result = translateCategories(
+      [
+        ...offers('Aerosol', null),
+        ...offers('Aerosoles', null, null, null),
+        ...offers('Conservas De Pescados', null, null, null),
+      ],
+      ['Conservas de pescado'],
+    );
+    expect(Object.fromEntries(result)).toEqual({
+      Aerosol: 'Aerosoles',
+      Aerosoles: 'Aerosoles',
+      'Conservas De Pescados': 'Conservas de pescado',
+    });
+  });
+
+  it('no crea una categoría para uno o dos productos', () => {
+    expect(translateCategories(offers('Aceite dendé', null), []).size).toBe(0);
   });
 });

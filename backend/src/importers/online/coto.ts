@@ -2,8 +2,7 @@
 import { fetchText } from '../shared/http';
 import { isUniversalCode, normalizeCode } from '../shared/product-code';
 import { cleanText, toCents } from '../shared/text';
-import { findDurableCategory, findModel, sectionKind } from './durables';
-import { canBeIdentified, isRealPrice, type OnlineOffer } from './offer';
+import { isRealPrice, type OnlineOffer } from './offer';
 
 // Coto no informa sus precios al SEPA: salen de su tienda online,
 // que entrega el catálogo completo en páginas.
@@ -30,9 +29,7 @@ export async function fetchCoto(): Promise<OnlineOffer[]> {
     const page = findProductList(JSON.parse(text ?? 'null'));
     if (!page) throw new Error('Coto cambió el formato de su catálogo');
     total = page.totalNumRecs;
-    offers.push(
-      ...page.records.flatMap(readCotoRecord).filter(canBeIdentified),
-    );
+    offers.push(...page.records.flatMap(readCotoRecord));
   }
   return offers;
 }
@@ -72,8 +69,9 @@ export function readCotoRecord(record: CotoRecord): OnlineOffer[] {
   if (!isRealPrice(listCents) || !name || !category) return [];
 
   const code = normalizeCode(get('product.eanPrincipal'));
-  const section = get('product.LDEPAR');
-  const durable = findDurableCategory([section, category]);
+  // Los departamentos vienen en mayúsculas: "BEBIDAS SIN ALCOHOL"
+  const department = get('product.LDEPAR').toLowerCase();
+  const section = department.charAt(0).toUpperCase() + department.slice(1);
   const id = get('record.id');
   return [
     {
@@ -83,10 +81,8 @@ export function readCotoRecord(record: CotoRecord): OnlineOffer[] {
       storeCode: id.split('-')[0].replace(/^0+/, ''),
       name,
       brand: get('product.MARCA') || get('product.brand'),
-      model: durable ? findModel(name) : null,
-      category: durable ?? category,
-      kind: durable ? 'durable' : sectionKind(section),
-      isOwnCategory: durable !== null,
+      modelField: null,
+      path: [section, category].filter(Boolean),
       imageUrl: get('product.largeImage.url') || null,
       url: `${SITE}/productos/_/R-${id}`,
     },

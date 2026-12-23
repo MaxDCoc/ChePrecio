@@ -12,10 +12,8 @@ function offer(changes: Partial<OnlineOffer> = {}): OnlineOffer {
     storeCode: '10',
     name: 'Lavarropas BGH 6 kg',
     brand: 'BGH',
-    model: 'BWFE06W24AR',
-    category: 'Lavarropas',
-    kind: 'durable',
-    isOwnCategory: true,
+    modelField: 'BWFE06W24AR',
+    path: ['Lavado', 'Lavarropas'],
     imageUrl: 'https://foto',
     url: 'https://link',
     listCents: 1000,
@@ -85,7 +83,7 @@ describe('Importador de tiendas online', () => {
   });
 
   it('no une celulares por el modelo: cambia la memoria', async () => {
-    const phone = { category: 'Celular', model: 'SMA165M' };
+    const phone = { path: ['Celulares'], modelField: 'SMA165M' };
     await saveOnlineStore(db, NALDO, [offer(phone)], '2026-12-23');
     await saveOnlineStore(
       db,
@@ -119,7 +117,12 @@ describe('Importador de tiendas online', () => {
       NALDO,
       [
         offer({ brand: 'PHILIPS' }),
-        offer({ barcode: null, storeCode: '2', brand: 'BGH', model: null }),
+        offer({
+          barcode: null,
+          storeCode: '2',
+          brand: 'BGH',
+          modelField: 'OTRO1234',
+        }),
       ],
       '2026-12-23',
     );
@@ -128,7 +131,12 @@ describe('Importador de tiendas online', () => {
       FRAVEGA,
       [
         offer({ brand: 'Philips' }),
-        offer({ barcode: null, storeCode: '3', brand: 'Bgh', model: null }),
+        offer({
+          barcode: null,
+          storeCode: '3',
+          brand: 'Bgh',
+          modelField: 'OTRO5678',
+        }),
       ],
       '2026-12-23',
     );

@@ -1,15 +1,9 @@
 // src/importers/online/vtex.ts
-import { fetchText } from '../shared/http';
+import { fetchText, inParallel } from '../shared/http';
 import { isUniversalCode, normalizeCode } from '../shared/product-code';
 import { cleanText } from '../shared/text';
-import {
-  type CategoryNode,
-  findDurableBranches,
-  findDurableCategory,
-  findModel,
-  sectionKind,
-} from './durables';
-import { canBeIdentified, isRealPrice, type OnlineOffer } from './offer';
+import { type CategoryNode, findDurableBranches } from './durables';
+import { isRealPrice, type OnlineOffer } from './offer';
 
 // VTEX es la plataforma que usan casi todas las tiendas online argentinas:
 // el mismo catálogo público para todas, cambia solo la dirección.
@@ -35,6 +29,8 @@ export interface VtexProduct {
 }
 
 const PAGE = 50;
+// Pedidos a la vez a una misma tienda
+const AT_ONCE = 2;
 // VTEX no deja pasar de acá en una misma búsqueda
 const MAX_RESULTS = 2500;
 
@@ -42,22 +38,22 @@ export async function fetchByCodes(
   host: string,
   codes: string[],
 ): Promise<OnlineOffer[]> {
-  const offers: OnlineOffer[] = [];
+  const asked = new Set(codes);
+  const batches: string[][] = [];
   for (let start = 0; start < codes.length; start += PAGE) {
-    const wanted = codes.slice(start, start + PAGE);
-    // Las tiendas guardan el código con sus ceros adelante: 13 cifras
-    const filters = wanted.map(
+    batches.push(codes.slice(start, start + PAGE));
+  }
+  const pages = await inParallel(batches, AT_ONCE, (batch) => {
+    // Las tiendas guardan el código con sus ceros adelante
+    const filters = batch.map(
       (code) => `fq=alternateIds_Ean:${code.padStart(8, '0')}`,
     );
-    const products = await search(host, filters.join('&'), 0);
-    const asked = new Set(wanted);
-    offers.push(
-      ...products
-        .flatMap(readVtexProduct)
-        .filter((offer) => offer.barcode !== null && asked.has(offer.barcode)),
-    );
-  }
-  return offers;
+    return search(host, filters.join('&'), 0);
+  });
+  return pages
+    .flat()
+    .flatMap(readVtexProduct)
+    .filter((offer) => offer.barcode !== null && asked.has(offer.barcode));
 }
 
 export async function fetchDurables(host: string): Promise<OnlineOffer[]> {
@@ -67,19 +63,16 @@ export async function fetchDurables(host: string): Promise<OnlineOffer[]> {
   const branches = findDurableBranches(
     JSON.parse(tree ?? '[]') as CategoryNode[],
   );
-  const offers: OnlineOffer[] = [];
-  for (const branch of branches) {
+  const pages = await inParallel(branches, AT_ONCE, async (branch) => {
+    const products: VtexProduct[] = [];
     for (let from = 0; from < MAX_RESULTS; from += PAGE) {
-      const products = await search(host, `fq=C:${branch}`, from);
-      offers.push(
-        ...products
-          .flatMap(readVtexProduct)
-          .filter((offer) => offer.isOwnCategory && canBeIdentified(offer)),
-      );
-      if (products.length < PAGE) break;
+      const page = await search(host, `fq=C:${branch}`, from);
+      products.push(...page);
+      if (page.length < PAGE) break;
     }
-  }
-  return offers;
+    return products;
+  });
+  return pages.flat().flatMap(readVtexProduct);
 }
 
 async function search(
@@ -95,32 +88,30 @@ async function search(
 }
 
 export function readVtexProduct(product: VtexProduct): OnlineOffer[] {
-  const path = (product.categories[0] ?? '').split('/').filter(Boolean);
+  // "/Almacén/Arroz/" → ['Almacén', 'Arroz']
+  const path = (product.categories[0] ?? '')
+    .split('/')
+    .map(cleanText)
+    .filter(Boolean);
   if (path.length === 0) return [];
-  const durable = findDurableCategory(path);
 
   return product.items.flatMap((item) => {
     const price = cheapestOffer(item.sellers);
     if (!price) return [];
     const code = normalizeCode(item.ean ?? '');
-    const name = cleanText(
-      product.items.length > 1
-        ? (item.nameComplete ?? product.productName)
-        : product.productName,
-    );
     return [
       {
         ...price,
         barcode: code && isUniversalCode(code) ? code : null,
         storeCode: item.itemId,
-        name,
+        name: cleanText(
+          product.items.length > 1
+            ? (item.nameComplete ?? product.productName)
+            : product.productName,
+        ),
         brand: product.brand ?? '',
-        model: durable
-          ? (findModel(product.Modelo?.[0] ?? '') ?? findModel(name))
-          : null,
-        category: durable ?? cleanText(path[path.length - 1]),
-        kind: durable ? 'durable' : sectionKind(path[0]),
-        isOwnCategory: durable !== null,
+        modelField: product.Modelo?.[0] ?? null,
+        path,
         imageUrl: item.images?.[0]?.imageUrl ?? null,
         url: product.link,
       },

@@ -1,5 +1,5 @@
 // src/importers/online/durables.ts
-import type { CategoryKind } from './offer';
+export type CategoryKind = 'consumable' | 'durable';
 
 // Cómo nombran las tiendas a cada tipo de producto → nuestra categoría
 const CATEGORIES: [RegExp, string][] = [
@@ -42,6 +42,9 @@ const CATEGORIES: [RegExp, string][] = [
 const OTHER_THINGS =
   /accesorio|repuesto|funda|mueble|bazar|supermercado|internacional|profesional|autos|no usar/i;
 
+// En la sección de limpieza, "Lavavajillas" es el detergente
+const CLEANING = /^(limpieza|lavadero)/i;
+
 // Lo que se vende junto a los aparatos pero no es uno
 const NOT_A_DEVICE =
   /accesorio|repuesto|cable|cartucho|toner|insumo|botella|bater[ií]as|niveles|tr[ií]pode|etiquetadora|plotter|3d|e-book|escritura|fijos|smartwatch/i;
@@ -60,7 +63,13 @@ export function findDurableCategory(path: string[]): string | null {
   return matchCategory(path.slice(0, -1));
 }
 
+// ¿El nombre solo, sin mirar la ruta, es el de un aparato?
+export function isDeviceName(name: string): boolean {
+  return matchCategory([name]) !== null;
+}
+
 function matchCategory(path: string[]): string | null {
+  if (CLEANING.test(path[0] ?? '') && path.length > 1) return null;
   if (path.some((name) => OTHER_THINGS.test(name))) return null;
   const last = path.at(-1) ?? '';
   return CATEGORIES.find(([pattern]) => pattern.test(last))?.[1] ?? null;

@@ -13,8 +13,13 @@ import {
 import type { StorePrice } from '../shared/price-diff';
 import { replaceChainPrices } from '../shared/prices';
 import { saveProducts } from '../shared/products';
-import { translateCategories } from './categories';
-import { modelIsEnough } from './durables';
+import {
+  canBeIdentified,
+  type ClassifiedOffer,
+  classify,
+  translateCategories,
+} from './categories';
+import { isDeviceName, modelIsEnough } from './durables';
 import type { OnlineOffer } from './offer';
 
 export interface StoreInfo {
@@ -28,9 +33,10 @@ export interface StoreInfo {
 export async function saveOnlineStore(
   db: DataSource,
   store: StoreInfo,
-  offers: OnlineOffer[],
+  rawOffers: OnlineOffer[],
   date: string,
 ): Promise<number> {
+  const offers = rawOffers.map(classify).filter(canBeIdentified);
   return db.transaction(async (tx) => {
     const sourceId = await findSourceId(tx, {
       name: store.name,
@@ -71,7 +77,7 @@ export async function saveOnlineStore(
       previousDate: await findLastDate(tx, sourceId),
       prices,
     });
-    await recordRun(tx, sourceId, date, offers.length, prices.length);
+    await recordRun(tx, sourceId, date, rawOffers.length, prices.length);
     return prices.length;
   });
 }
@@ -154,7 +160,7 @@ async function findLastDate(
 async function matchByModel(
   db: Database,
   chainId: number,
-  offers: OnlineOffer[],
+  offers: ClassifiedOffer[],
 ): Promise<void> {
   await sendRows(
     db,
@@ -172,7 +178,7 @@ async function matchByModel(
   );
 }
 
-type SavedOffer = OnlineOffer & { productId: string };
+type SavedOffer = ClassifiedOffer & { productId: string };
 
 // Completa nombre, foto, categoría y modelo. El SEPA manda nombres como
 // "GALL OREO X118": se cambian por los de la primera tienda que lo tenga.
@@ -191,20 +197,25 @@ async function describeProducts(
       )
     ).map((row) => [row.id, row.category]),
   );
+  const existing = await select<{ name: string }>(
+    db,
+    'SELECT name FROM categories',
+  );
   const translations = translateCategories(
     offers.map((offer) => ({
       ...offer,
       current: current.get(offer.productId) ?? null,
     })),
+    existing.map((row) => row.name).filter((name) => !isDeviceName(name)),
   );
   const nameOf = (offer: SavedOffer) =>
-    offer.isOwnCategory
-      ? offer.category
-      : (translations.get(offer.category) ?? offer.category);
+    offer.isOwnCategory ? offer.category : translations.get(offer.category);
 
   const ids = new Map<string, number>();
   for (const kind of ['durable', 'consumable'] as const) {
-    const names = offers.filter((offer) => offer.kind === kind).map(nameOf);
+    const names = offers
+      .filter((offer) => offer.kind === kind)
+      .flatMap((offer) => nameOf(offer) ?? []);
     const saved = await saveCategories(db, names, kind);
     saved.forEach((id, name) => ids.set(name, id));
   }
@@ -229,7 +240,7 @@ async function describeProducts(
       offer.productId,
       offer.name,
       offer.imageUrl,
-      ids.get(nameOf(offer)),
+      ids.get(nameOf(offer) ?? '') ?? null,
       offer.model,
     ],
   );
