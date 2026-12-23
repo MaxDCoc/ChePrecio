@@ -1,0 +1,19 @@
+// src/importers/shared/text.ts
+
+// Un solo espacio entre palabras (también junta los espacios "duros")
+export function cleanText(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim();
+}
+
+// Null en vez de texto vacío
+export function textOrNull(raw: string | undefined): string | null {
+  return cleanText(raw ?? '') || null;
+}
+
+// "1250.50", "1250,5" o ".60" → centavos. Null si no es un importe.
+export function toCents(raw: string | undefined): number | null {
+  const text = (raw ?? '').trim().replace(',', '.');
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(text)) return null;
+  const cents = Math.round(Number(text) * 100);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}

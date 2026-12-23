@@ -1,18 +1,19 @@
 // backend/data-source.ts
 import { DataSource } from 'typeorm';
 import { config } from 'dotenv';
-import { User } from './src/entities/user.entity';
-import { Product } from './src/entities/product.entity';
-import { Scan } from './src/entities/scan.entity';
-import { SepaPrice } from './src/entities/sepa-price.entity';
+import { ENTITIES } from './src/entities';
 
 // Carga el .env manualmente (TypeORM CLI no usa NestJS)
 config();
 
+// Un Postgres local no usa conexión cifrada; Supabase sí
+const url = process.env.DATABASE_URL ?? '';
+const isLocal = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+
 export const AppDataSource = new DataSource({
   type: 'postgres',
-  url: process.env.DATABASE_URL,
-  entities: [User, Product, Scan, SepaPrice],
+  url,
+  entities: ENTITIES,
   migrations: ['src/migrations/*{.ts,.js}'],
-  ssl: { rejectUnauthorized: false },
+  ssl: isLocal ? false : { rejectUnauthorized: false },
 });

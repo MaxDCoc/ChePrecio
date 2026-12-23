@@ -1,0 +1,40 @@
+// test/test-database.ts
+import { randomBytes } from 'crypto';
+import { DataSource } from 'typeorm';
+import { ENTITIES } from '../src/entities';
+import { FullSchema1798030000000 } from '../src/migrations/1798030000000-FullSchema';
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+// Cada archivo de tests usa su propia base temporal, que se borra al final.
+// Solo acepta un Postgres local: así nunca corre contra Supabase por error.
+export async function createTestDatabase(options = { migrate: true }) {
+  const adminUrl = process.env.TEST_DATABASE_URL;
+  if (!adminUrl) throw new Error('Falta TEST_DATABASE_URL (Postgres local)');
+  if (!LOCAL_HOSTS.includes(new URL(adminUrl).hostname)) {
+    throw new Error('TEST_DATABASE_URL tiene que ser un Postgres local');
+  }
+
+  const name = `cheprecio_test_${randomBytes(6).toString('hex')}`;
+  const admin = new DataSource({ type: 'postgres', url: adminUrl });
+  await admin.initialize();
+  await admin.query(`CREATE DATABASE "${name}"`);
+
+  const url = new URL(adminUrl);
+  url.pathname = `/${name}`;
+  const db = new DataSource({
+    type: 'postgres',
+    url: url.toString(),
+    entities: ENTITIES,
+    migrations: [FullSchema1798030000000],
+  });
+  await db.initialize();
+  if (options.migrate) await db.runMigrations();
+
+  const destroy = async () => {
+    await db.destroy();
+    await admin.query(`DROP DATABASE "${name}"`);
+    await admin.destroy();
+  };
+  return { db, url: url.toString(), destroy };
+}

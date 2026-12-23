@@ -1,46 +1,42 @@
 // src/entities/user.entity.ts
 import {
-  Entity,
-  PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn,
-  OneToMany,
+  Entity,
+  JoinTable,
+  ManyToMany,
+  PrimaryColumn,
+  Unique,
 } from 'typeorm';
+import { PaymentMethod } from './payment-method.entity';
 
-// @Entity() le dice a TypeORM que esta clase = tabla en la DB
-// El nombre de la tabla va a ser 'users' (plural automático)
+// El ingreso y la contraseña los maneja Supabase Auth.
+// Acá solo va lo que necesita ChePrecio.
 @Entity('users')
+@Unique('users_email_key', ['email'])
 export class User {
-  // UUID generado automáticamente — más seguro que un ID numérico
-  // porque no revela cuántos usuarios tenés
-  @PrimaryGeneratedColumn('uuid')
+  // El mismo id que da Supabase Auth (el "sub" del token)
+  @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'users_pkey' })
   id: string;
 
-  @Column({ unique: true })
+  @Column({ type: 'text' })
   email: string;
 
-  @Column({ name: 'display_name' })
-  displayName: string;
-
-  // La contraseña NUNCA se guarda en texto plano
-  // Se guarda el hash — lo vemos en el AuthService
-  @Column({ name: 'password_hash' })
-  passwordHash: string;
-
-  // Cuántos escaneos hizo este usuario — para gamificación futura
-  @Column({ name: 'scan_count', default: 0 })
-  scanCount: number;
-
-  // Estas dos columnas las maneja TypeORM automáticamente
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt: Date;
-
-  // Relación: un User tiene muchos Scans
-  // No genera columna — es solo para hacer joins en el código
-  @OneToMany('Scan', 'user')
-  scans: any[];
+  // Con qué paga, para calcular el precio final
+  @ManyToMany(() => PaymentMethod)
+  @JoinTable({
+    name: 'user_payment_methods',
+    joinColumn: {
+      name: 'user_id',
+      foreignKeyConstraintName: 'user_payment_methods_user_id_fkey',
+    },
+    inverseJoinColumn: {
+      name: 'payment_method_id',
+      foreignKeyConstraintName: 'user_payment_methods_method_id_fkey',
+    },
+  })
+  paymentMethods: PaymentMethod[];
 }

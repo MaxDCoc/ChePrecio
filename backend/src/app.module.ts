@@ -6,10 +6,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AppConfigModule } from './config/config.module';
 import { validationSchema } from './config/env.config';
-import { User } from './entities/user.entity';
-import { Product } from './entities/product.entity';
-import { Scan } from './entities/scan.entity';
-import { SepaPrice } from './entities/sepa-price.entity';
+import { ENTITIES } from './entities';
 import { AuthModule } from './auth/auth.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { AiModule } from './ai/ai.module';
@@ -30,8 +27,7 @@ import { AiModule } from './ai/ai.module';
       useFactory: (config: ConfigService) => ({
         type: 'postgres',
         url: config.get<string>('DATABASE_URL'),
-        // Registramos todas las entidades acá
-        entities: [User, Product, Scan, SepaPrice],
+        entities: ENTITIES,
         synchronize: false,
         ssl: { rejectUnauthorized: false },
         logging: config.get('NODE_ENV') === 'development',

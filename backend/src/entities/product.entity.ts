@@ -1,43 +1,81 @@
 // src/entities/product.entity.ts
 import {
-  Entity,
-  PrimaryGeneratedColumn,
+  Check,
   Column,
   CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
-  OneToMany,
 } from 'typeorm';
+import { Brand } from './brand.entity';
+import { Category } from './category.entity';
+import { numberTransformer } from './number.transformer';
+
+export type ContentUnit = 'ml' | 'g' | 'unit' | 'm';
 
 @Entity('products')
+@Index('products_category', ['categoryId', 'brandId'])
+@Index('products_brand', ['brandId'])
+// Búsqueda por nombre aunque esté mal escrito (extensión pg_trgm)
+@Index('products_name_search', { synchronize: false })
+@Check('products_content_amount_check', `content_amount > 0`)
+@Check('products_content_unit_check', `content_unit IN ('ml','g','unit','m')`)
 export class Product {
-  @PrimaryGeneratedColumn('uuid')
+  // Los id bigint llegan como texto; no hace falta convertirlos
+  @PrimaryGeneratedColumn('identity', {
+    type: 'bigint',
+    generatedIdentity: 'ALWAYS',
+    primaryKeyConstraintName: 'products_pkey',
+  })
   id: string;
 
-  // El código de barras identifica unívocamente al producto
-  // nullable: true porque la IA puede identificar el producto
-  // por nombre sin necesitar el código de barras
-  @Column({ nullable: true, unique: true })
-  barcode: string;
-
-  @Column()
+  @Column({ type: 'text' })
   name: string;
 
-  @Column({ nullable: true })
-  brand: string;
+  @ManyToOne(() => Brand, { nullable: true })
+  @JoinColumn({
+    name: 'brand_id',
+    foreignKeyConstraintName: 'products_brand_id_fkey',
+  })
+  brand: Brand | null;
 
-  @Column({ nullable: true })
-  category: string;
+  @Column({ name: 'brand_id', type: 'integer', nullable: true })
+  brandId: number | null;
 
-  // La unidad de medida: "500g", "1L", "6 unidades", etc.
-  @Column({ nullable: true })
-  unit: string;
+  @ManyToOne(() => Category, { nullable: true })
+  @JoinColumn({
+    name: 'category_id',
+    foreignKeyConstraintName: 'products_category_id_fkey',
+  })
+  category: Category | null;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @Column({ name: 'category_id', type: 'integer', nullable: true })
+  categoryId: number | null;
+
+  @Column({ type: 'text', nullable: true })
+  model: string | null;
+
+  // Contenido del envase: con esto se calcula el precio por litro o kilo
+  @Column({
+    name: 'content_amount',
+    type: 'numeric',
+    nullable: true,
+    transformer: numberTransformer,
+  })
+  contentAmount: number | null;
+
+  @Column({ name: 'content_unit', type: 'text', nullable: true })
+  contentUnit: ContentUnit | null;
+
+  @Column({ name: 'image_url', type: 'text', nullable: true })
+  imageUrl: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt: Date;
-
-  @OneToMany('Scan', 'product')
-  scans: any[];
 }
