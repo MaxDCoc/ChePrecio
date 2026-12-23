@@ -239,7 +239,7 @@ async function describeProducts(
   );
   const nameOf = (offer: SavedOffer) => {
     if (offer.isOwnCategory) return offer.category;
-    const name = translations.get(offer.category);
+    const name = translations.get(offer.section);
     // Aunque los demás de su categoría sean televisores, el soporte no lo es
     const isWrong =
       name && isDeviceName(name) && checkDevice(name, offer.name) !== 'device';

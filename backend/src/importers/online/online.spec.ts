@@ -237,6 +237,7 @@ describe('checkDevice', () => {
     ['Celular', 'Notebook Lenovo 8GB 512GB', 'something else'],
     ['Lavarropas', 'Funda para Lavarropas Electrolux', 'something else'],
     ['Tablet', 'Teclado Logitech para Tablet', 'something else'],
+    ['Calefactor', 'CALEFÓN PHILCO 14 L TIRO FORZADO', 'something else'],
     ['Televisor', 'Combo Smart TV RCA 55" + Soporte', 'not comparable'],
     ['Monitor', 'Reacondicionado Dell E2011HC', 'not comparable'],
   ])('%s: "%s" → %s', (category, name, expected) => {
@@ -246,7 +247,18 @@ describe('checkDevice', () => {
 
 describe('traducción de categorías', () => {
   const offers = (category: string, ...current: (string | null)[]) =>
-    current.map((name) => ({ category, current: name, isOwnCategory: false }));
+    inSection(category, category, ...current);
+  const inSection = (
+    section: string,
+    category: string,
+    ...current: (string | null)[]
+  ) =>
+    current.map((name) => ({
+      section,
+      category,
+      current: name,
+      isOwnCategory: false,
+    }));
 
   it('usa la categoría donde ya está la mayoría', () => {
     const mate = 'Yerba mate';
@@ -275,5 +287,53 @@ describe('traducción de categorías', () => {
 
   it('no crea una categoría para uno o dos productos', () => {
     expect(translateCategories(offers('Aceite dendé', null), []).size).toBe(0);
+  });
+
+  it('el helado en polvo no decide por los helados del freezer', () => {
+    const powder = 'Postres y flanes en polvo';
+    const result = translateCategories(
+      [
+        ...inSection('Repostería / Helados', 'Helados', powder, powder, powder),
+        ...inSection('Congelados / Helados', 'Helados', null, null, null, null),
+      ],
+      [powder],
+    );
+    expect(Object.fromEntries(result)).toEqual({
+      'Repostería / Helados': powder,
+      'Congelados / Helados': 'Helados',
+    });
+  });
+
+  it('tres productos no deciden por una sección de cien', () => {
+    const unknown = Array<null>(97).fill(null);
+    const result = translateCategories(
+      offers('Estantería', 'Medias', 'Medias', 'Medias', ...unknown),
+      ['Medias'],
+    );
+    expect(result.get('Estantería')).toBe('Estantería');
+  });
+
+  it('una sección muy chica sigue a las otras con el mismo nombre', () => {
+    const result = translateCategories(
+      [
+        ...inSection('Bazar / Bolsas', 'Bolsas', null, null),
+        ...inSection('Librería / Bolsas', 'Bolsas', null, null),
+      ],
+      [],
+    );
+    expect([...result.values()]).toEqual(['Bolsas', 'Bolsas']);
+  });
+});
+
+describe('secciones que solo dicen para quién es', () => {
+  const [offer] = readVtexProduct(vtexProduct([[500, 500, 1]]));
+  it.each([
+    ['Ojota Dama Havaianas Slim', 'Ojotas'],
+    ['Media Soquete Dama Mj-8', 'Medias'],
+    ['Soq.Caballero Liso', 'Medias'],
+    ['Franciscana Niña', 'Calzado y marroquineria: dama'],
+  ])('%s → %s', (name, category) => {
+    const path = ['Calzado y marroquineria', 'Dama'];
+    expect(classify({ ...offer, name, path })?.category).toBe(category);
   });
 });

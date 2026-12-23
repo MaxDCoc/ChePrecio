@@ -63,7 +63,7 @@ const DEVICES: Device[] = [
     category:
       /^calefacci[oó]n( el[eé]ctrica| a gas)?$|^estufas y caloventores$/i,
     words:
-      /calefac|estufa|calov|convector|radiador|panel|tiro|salamandra|calora|garrafera|infrarroj|halogen|cuarzo|toallero|chimenea|\bcal\b/,
+      /^(?!.*calefon).*(calefac|estufa|calov|convector|radiador|panel|tiro|salamandra|calora|garrafera|infrarroj|halogen|cuarzo|toallero|chimenea|\bcal\b)/,
   },
   {
     name: 'Aspiradora',
