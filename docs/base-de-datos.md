@@ -207,16 +207,41 @@ ORDER BY cases DESC
 LIMIT 10
 ```
 
-## Cargar datos
+## Cómo se mantiene al día
+
+Todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos que ya estaban quedan como estaban.
+
+| Pipeline | Cuándo | Qué hace |
+| --- | --- | --- |
+| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online y Cuenta DNI |
+| [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y anota en un issue los estudios nuevos que encuentra |
+| [Monitor de la base](../.github/workflows/base-de-datos.yml) | Cuatro veces por día | Evita que Supabase la pause. Avisa si no responde, si se está llenando o si una fuente dejó de actualizarse |
+| Copia de la base | Todas las noches | Corre en un repositorio privado, porque las copias tienen datos de usuarios |
+
+**Frávega y MODO no aceptan pedidos desde los servidores de GitHub.** Se cargan desde una computadora:
+
+```bash
+npm run import:online -- --solo "Frávega"
+npm run import:modo
+```
+
+Los estudios de vida útil no se cargan solos: hay que leerlos para saber si el dato sirve y de qué país es.
+
+El plan gratis de Supabase deja bajar 5 GB por mes. Por eso los precios se comparan adentro de la base y solo se trae lo que cambió.
+
+## Cargar datos a mano
 
 Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican nada. Este es el orden:
 
 | Comando | Qué trae | De dónde |
 | --- | --- | --- |
 | `npm run migration:run` | Crea las tablas | |
-| `npm run import:sepa -- archivo.zip` | Precios por sucursal | [SEPA](https://datos.produccion.gob.ar/dataset/sepa-precios) |
-| `npm run import:lifespan -- open-repair.csv` | Vida útil y arreglos | PROMPT, ONU, HOP, Open Repair |
+| `npm run import:sepa` | Precios por sucursal, el último día publicado | [SEPA](https://datos.produccion.gob.ar/dataset/sepa-precios) |
+| `npm run import:lifespan` | Vida útil y arreglos | PROMPT, ONU, HOP, Open Repair |
 | `npm run import:online` | Tiendas online: precio, foto y categoría | 12 tiendas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |
+| `npm run find:studies` | Muestra estudios nuevos sobre vida útil. No carga nada | OpenAlex, Zenodo, Unión Europea |
 | `npm run db:check` | Dice si la base está bien, cuánto ocupa y si hay datos viejos | |
+
+`import:sepa` e `import:lifespan` también aceptan un archivo ya bajado: `npm run import:sepa -- archivo.zip`.
