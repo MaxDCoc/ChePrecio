@@ -17,3 +17,24 @@ export function toCents(raw: string | undefined): number | null {
   const cents = Math.round(Number(text) * 100);
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
 }
+
+const ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  quot: '"',
+  lt: '<',
+  gt: '>',
+  '#39': "'",
+};
+
+// Texto plano, con un renglón por párrafo
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<\/p>|<br\s*\/?>/g, '\n')
+    .replace(/<[^<>]*>/g, '')
+    .replace(/&([a-z]+|#39);/g, (all, name: string) => ENTITIES[name] ?? all)
+    .split('\n')
+    .map(cleanText)
+    .filter(Boolean)
+    .join('\n');
+}

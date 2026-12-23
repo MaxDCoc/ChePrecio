@@ -6,7 +6,7 @@ import { importModo } from './modo-importer';
 runImporter(async (db) => {
   const result = await importModo(db);
   console.log(
-    `MODO: ${result.saved} promos guardadas de ${result.pages} páginas ` +
+    `MODO: ${result.saved} promos guardadas de ${result.read} páginas ` +
       `(${result.finished} ya terminaron)`,
   );
   console.log(`Sin cadena: ${result.skippedMerchants.join(', ')}`);

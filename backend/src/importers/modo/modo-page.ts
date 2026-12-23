@@ -1,30 +1,8 @@
 // src/importers/modo/modo-page.ts
-import { cleanText } from '../shared/text';
+import type { CardKind, Promo } from '../shared/promos';
+import { cleanText, htmlToText } from '../shared/text';
 
-type CardKind = 'credit' | 'debit' | 'wallet';
-
-export interface ModoPromo {
-  id: string;
-  slug: string;
-  finished: boolean;
-  // Dónde se usa: "ChangoMás", "Supermercados adheridos"
-  merchant: string;
-  title: string;
-  percentOff: number | null;
-  // Máximo de cuotas sin interés
-  installments: number | null;
-  capCents: number | null;
-  capPeriod: string | null;
-  minCents: number | null;
-  weekdays: number[];
-  channel: 'store' | 'online' | 'both';
-  validFrom: string;
-  validTo: string;
-  issuers: string[];
-  // Tarjeta vacía = dinero en cuenta
-  cards: { network: string | null; kind: CardKind }[];
-  terms: string | null;
-}
+export const MODO_PROMOS = 'https://www.modo.com.ar/promos';
 
 interface RawContent {
   title?: string;
@@ -109,7 +87,7 @@ const ISSUERS: [RegExp, string[]][] = [
 ];
 
 // Lee la promo que viene dentro de la página. Null si la página ya no la trae.
-export function parsePromoPage(html: string): ModoPromo | null {
+export function parsePromoPage(html: string): Promo | null {
   const data = readPageData(html);
   const start = data.indexOf(START);
   if (start < 0) return null;
@@ -132,7 +110,7 @@ export function parsePromoPage(html: string): ModoPromo | null {
 
   return {
     id: promotion.id,
-    slug: promotion.slug,
+    url: `${MODO_PROMOS}/${promotion.slug}`,
     finished: promotion.calculated_status.startsWith('finished'),
     merchant,
     title: `${cleanText(promotion.title) || merchant}: ${benefit}`,
@@ -166,7 +144,7 @@ export function parsePromoPage(html: string): ModoPromo | null {
 
 function readCap(
   rules: RawPromo['trigger_params'],
-): Pick<ModoPromo, 'capCents' | 'capPeriod'> {
+): Pick<Promo, 'capCents' | 'capPeriod'> {
   const period = CAP_PERIODS[rules.cap_period ?? ''];
   const perPeriod = pesosToCents(rules.cap_amount_period);
   if (perPeriod && period) return { capCents: perPeriod, capPeriod: period };
@@ -190,7 +168,7 @@ function readInstallments(
   return most > 1 ? most : null;
 }
 
-function readChannel(flow: string): ModoPromo['channel'] {
+function readChannel(flow: string): Promo['channel'] {
   const flows = flow.split(',').map((name) => name.trim());
   if (flows.includes('all')) return 'both';
   const online = flows.includes('online');
@@ -199,7 +177,7 @@ function readChannel(flow: string): ModoPromo['channel'] {
   return online ? 'online' : 'store';
 }
 
-function readCards(rules: RawPromo['trigger_params']): ModoPromo['cards'] {
+function readCards(rules: RawPromo['trigger_params']): Promo['cards'] {
   const toCards = (list: string[] | undefined, kind: CardKind) =>
     (list ?? []).map((card) => ({ network: CARDS[card] ?? card, kind }));
   const cards = [
@@ -259,24 +237,4 @@ function resolveText(data: string, value = ''): string {
   return Buffer.from(data.slice(match.index + match[0].length))
     .subarray(0, parseInt(match[1], 16))
     .toString();
-}
-
-const ENTITIES: Record<string, string> = {
-  nbsp: ' ',
-  amp: '&',
-  quot: '"',
-  lt: '<',
-  gt: '>',
-  '#39': "'",
-};
-
-function htmlToText(html: string): string {
-  return html
-    .replace(/<\/p>|<br\s*\/?>/g, '\n')
-    .replace(/<[^<>]*>/g, '')
-    .replace(/&([a-z]+|#39);/g, (all, name: string) => ENTITIES[name] ?? all)
-    .split('\n')
-    .map(cleanText)
-    .filter(Boolean)
-    .join('\n');
 }

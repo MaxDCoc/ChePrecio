@@ -1,12 +1,13 @@
 import { modoPage } from '../../../test/modo-fixture';
-import { findPromoChains, isForAnyStore, isWorthReading } from './modo-chains';
+import { findPromoChains, isForAnyStore } from '../shared/promo-chains';
 import { parsePromoPage } from './modo-page';
+import { isWorthReading } from './modo-slugs';
 
 describe('promos de MODO', () => {
   it('lee una promo completa', () => {
     expect(parsePromoPage(modoPage())).toEqual({
       id: 'promo-1',
-      slug: 'changomas-noviembre26',
+      url: 'https://www.modo.com.ar/promos/changomas-noviembre26',
       finished: false,
       merchant: 'ChangoMás',
       title: 'ChangoMás: 20% de reintegro',

@@ -1,13 +1,12 @@
 import { DataSource } from 'typeorm';
-import { savePromos } from '../src/importers/modo/modo-importer';
-import {
-  type ModoPromo,
-  parsePromoPage,
-} from '../src/importers/modo/modo-page';
+import { parsePromoPage } from '../src/importers/modo/modo-page';
+import { type Promo, savePromos } from '../src/importers/shared/promos';
 import { modoPage } from './modo-fixture';
 import { createTestDatabase } from './test-database';
 
-describe('Importador de MODO', () => {
+const MODO = { name: 'MODO', url: 'https://modo' };
+
+describe('Guardado de promos', () => {
   let db: DataSource;
   let destroy: () => Promise<void>;
   beforeEach(async () => {
@@ -19,7 +18,7 @@ describe('Importador de MODO', () => {
   afterEach(() => destroy());
 
   const promo = (...args: Parameters<typeof modoPage>) =>
-    parsePromoPage(modoPage(...args)) as ModoPromo;
+    parsePromoPage(modoPage(...args)) as Promo;
   const saved = () =>
     db.query<Record<string, unknown>[]>(
       `SELECT p.title, p.percent_off::float AS percent, p.valid_to::text AS "to",
@@ -31,8 +30,8 @@ describe('Importador de MODO', () => {
     );
 
   it('guarda la promo con sus cadenas y tarjetas, y se puede repetir', async () => {
-    await savePromos(db, [promo()], '2026-12-23');
-    await savePromos(db, [promo()], '2026-12-23');
+    await savePromos(db, MODO, [promo()], '2026-12-23');
+    await savePromos(db, MODO, [promo()], '2026-12-23');
     expect(await saved()).toEqual([
       {
         title: 'ChangoMás: 20% de reintegro',
@@ -47,6 +46,7 @@ describe('Importador de MODO', () => {
   it('saltea comercios que no tenemos y avisa cuáles', async () => {
     const result = await savePromos(
       db,
+      MODO,
       [promo({ rows: ['Supermercado Giro', '20% de reintegro'] })],
       '2026-12-23',
     );
@@ -59,6 +59,7 @@ describe('Importador de MODO', () => {
   it('guarda sin cadena las que valen en muchos comercios', async () => {
     await savePromos(
       db,
+      MODO,
       [promo({ rows: ['Supermercados adheridos', '20% de reintegro'] })],
       '2026-12-23',
     );
@@ -66,11 +67,11 @@ describe('Importador de MODO', () => {
   });
 
   it('cierra la que terminó antes de tiempo', async () => {
-    await savePromos(db, [promo()], '2026-12-20');
+    await savePromos(db, MODO, [promo()], '2026-12-20');
     const finished = promo({
       promotion: { calculated_status: 'finished_for_product' },
     });
-    await savePromos(db, [finished], '2026-12-23');
+    await savePromos(db, MODO, [finished], '2026-12-23');
     expect(await saved()).toMatchObject([{ to: '2026-12-22' }]);
   });
 });
