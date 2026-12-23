@@ -56,6 +56,13 @@ describe('Consultas de docs/base-de-datos.md', () => {
         (2, 'Yerba Amanda 1 kg', NULL, 1, 1000, 'g'),
         (3, 'Lavarropas Drean', 1, 2, NULL, NULL),
         (4, 'Lavarropas BGH', 2, 2, NULL, NULL);
+      INSERT INTO products (id, name, category_id, category_is_estimated,
+          content_amount, content_unit)
+        OVERRIDING SYSTEM VALUE VALUES
+        (5, 'YBA SUELTA', 1, true, 1000, 'g'),
+        (6, 'YBA PRECIO VIEJO', 1, true, 1000, 'g'),
+        (7, 'LAV CANDY', 2, true, NULL, NULL),
+        (8, 'LAV PRECIO VIEJO', 2, true, NULL, NULL);
       INSERT INTO product_codes (code, product_id) VALUES ('7790001', 1);
       INSERT INTO prices
         (product_id, group_id, source_id, list_cents, promo1_cents, promo1_text, valid_from)
@@ -65,7 +72,11 @@ describe('Consultas de docs/base-de-datos.md', () => {
         (1, 3, 1, 210000, 190000, '2do al 50%', '2026-12-23'),
         (2, 1, 1, 300000, NULL, NULL, '2026-12-23'),
         (3, 3, 1, 60000000, NULL, NULL, '2026-12-23'),
-        (4, 3, 1, 50000000, NULL, NULL, '2026-12-23');
+        (4, 3, 1, 50000000, NULL, NULL, '2026-12-23'),
+        (5, 1, 1, 350000, NULL, NULL, '2026-12-23'),
+        (6, 1, 1, 40000, NULL, NULL, '2026-12-23'),
+        (7, 3, 1, 70000000, NULL, NULL, '2026-12-23'),
+        (8, 3, 1, 800000, NULL, NULL, '2026-12-23');
       INSERT INTO lifespans (source_id, category_id, brand_id, years) VALUES
         (2, 2, NULL, 10), (3, 2, 1, 15);
       INSERT INTO durability_scores
@@ -113,12 +124,13 @@ describe('Consultas de docs/base-de-datos.md', () => {
     ]);
   });
 
-  it('cuál conviene por kilo', async () => {
+  it('cuál conviene por kilo, sin los estimados de precio viejo', async () => {
     const title = '¿Cuál me conviene? Para lo que se consume';
     const rows = await run(title, [1, ...HERE, 5]);
     expect(rows).toMatchObject([
-      { id: '2', cents_per_unit: '300000' },
-      { id: '1', cents_per_unit: '400000' },
+      { id: '2', cents_per_unit: '300000', category_is_estimated: false },
+      { id: '5', cents_per_unit: '350000', category_is_estimated: true },
+      { id: '1', cents_per_unit: '400000', category_is_estimated: false },
     ]);
   });
 
@@ -139,6 +151,7 @@ describe('Consultas de docs/base-de-datos.md', () => {
         sources: 'ONU',
         durability_score: null,
       },
+      { id: '7', category_is_estimated: true },
     ]);
   });
 

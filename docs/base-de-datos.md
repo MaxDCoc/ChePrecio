@@ -6,7 +6,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 
 | Tabla | Qué guarda |
 | --- | --- |
-| `products` | Un producto: nombre, marca, categoría, modelo, foto y contenido (500 `g`, 1500 `ml`) |
+| `products` | Un producto: nombre, marca, categoría, modelo, foto y contenido (500 `g`, 1500 `ml`). `sepa_name` es cómo lo llama el SEPA, si es distinto |
 | `product_codes` | Sus códigos. Con `chain_id` vacío es un código de barras universal; si no, vale solo en esa cadena |
 | `brands`, `categories` | Marcas y categorías. `categories.kind` dice si se consume (`consumable`) o dura (`durable`) |
 | `chains`, `stores` | Cadenas y sucursales con su ubicación. Las tiendas online tienen `is_online` |
@@ -27,12 +27,13 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 - `offer_cents` y `offer_text`: ofertas con condición ("2do al 50%", "Llevando 3"). Hay que mostrarlas con su texto, no como el precio.
 - `list_cents`: el precio de lista, para mostrar tachado.
 
-### Cuatro reglas para no mostrar disparates
+### Cinco reglas para no mostrar disparates
 
 - De una sucursal hay que mostrar la dirección. El nombre que manda el SEPA es interno y confunde: "454 - PARQUE CHACABUCO" queda en Sarmiento 814, en el centro. Para saber dónde está, valen `lat` y `lng`: la provincia de algunas sucursales viene mal.
 - Las tiendas a veces publican precios mal cargados. Las consultas de abajo ignoran los que están a menos del 25% de lo normal para ese producto.
 - La vida útil es un promedio de la categoría, salvo que `is_brand_data` diga que es de la marca. Hay que aclararlo en pantalla, con la fuente.
 - `durability_score` es un puntaje de 0 a 10, no años. Es el promedio de los modelos que esa marca vende en Francia, que no siempre son los de acá. Tampoco se comparan televisores con lavarropas: cada producto se puntúa con sus propias reglas.
+- Si `category_is_estimated` es verdadero, la categoría no la dijo ninguna tienda: se dedujo del nombre, y 1 de cada 10 está mal. Hay que aclararlo en pantalla. Muchos de esos productos tienen además un precio viejo que la cadena nunca actualizó: por eso "¿Cuál me conviene?" ignora los que cuestan menos del 25% de lo normal en su categoría.
 
 ## Consultas
 
@@ -43,7 +44,8 @@ Están probadas en `backend/test/docs.db-spec.ts`, que las lee de este archivo.
 `$1`: el código, sin ceros adelante.
 
 ```sql
-SELECT p.id, p.name, b.name AS brand, p.image_url, p.category_id, c.kind
+SELECT p.id, p.name, b.name AS brand, p.image_url, p.category_id,
+  p.category_is_estimated, c.kind
 FROM product_codes pc
 JOIN products p ON p.id = pc.product_id
 LEFT JOIN brands b ON b.id = p.brand_id
@@ -110,8 +112,8 @@ WITH nearby AS MATERIALIZED (
       AND lng BETWEEN $3 - $4 / (111.0 * cos(radians($2)))
         AND $3 + $4 / (111.0 * cos(radians($2))))
 ), offers AS MATERIALIZED (
-  SELECT p.id, p.name, p.image_url, p.content_amount, p.content_unit,
-    r.final_cents, r.group_id
+  SELECT p.id, p.name, p.image_url, p.category_is_estimated, p.content_amount,
+    p.content_unit, r.final_cents, r.group_id
   FROM products p
   JOIN current_prices r ON r.product_id = p.id
   WHERE p.category_id = $1 AND p.content_amount IS NOT NULL
@@ -130,12 +132,21 @@ WITH nearby AS MATERIALIZED (
   JOIN usual u ON u.id = o.id AND o.final_cents >= u.cents * 0.25
   JOIN nearby_groups g ON g.id = o.group_id
   ORDER BY o.id, o.final_cents
+), compared AS (
+  SELECT id, name, image_url, category_is_estimated, final_cents AS cents,
+    content_amount, content_unit,
+    round(final_cents / content_amount
+      * CASE WHEN content_unit IN ('ml', 'g') THEN 1000 ELSE 1 END) AS cents_per_unit
+  FROM best
+), normal AS (
+  SELECT content_unit AS unit,
+    percentile_cont(0.5) WITHIN GROUP (ORDER BY cents_per_unit) AS cents
+  FROM compared WHERE NOT category_is_estimated GROUP BY content_unit
 )
-SELECT id, name, image_url, final_cents AS cents, content_amount, content_unit,
-  round(final_cents / content_amount
-    * CASE WHEN content_unit IN ('ml', 'g') THEN 1000 ELSE 1 END) AS cents_per_unit
-FROM best
-ORDER BY count(*) OVER (PARTITION BY content_unit) DESC, cents_per_unit
+SELECT c.*
+FROM compared c LEFT JOIN normal n ON n.unit = c.content_unit
+WHERE NOT c.category_is_estimated OR c.cents_per_unit >= n.cents * 0.25
+ORDER BY count(*) OVER (PARTITION BY c.content_unit) DESC, c.cents_per_unit
 LIMIT 50
 ```
 
@@ -145,10 +156,13 @@ Compara por año de uso. `$1`: categoría.
 
 ```sql
 WITH best AS (
-  SELECT r.product_id, min(r.final_cents) AS cents, count(DISTINCT r.source_id) AS sources
+  SELECT p.id AS product_id, p.category_is_estimated, min(r.final_cents) AS cents
   FROM products p JOIN current_prices r ON r.product_id = p.id
   WHERE p.category_id = $1
-  GROUP BY r.product_id
+  GROUP BY p.id
+), normal AS (
+  SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY cents) AS cents
+  FROM best WHERE NOT category_is_estimated
 ), typical AS (
   SELECT avg(years) AS years, string_agg(s.name, ' + ' ORDER BY s.name) AS sources
   FROM lifespans l JOIN sources s ON s.id = l.source_id
@@ -164,7 +178,7 @@ WITH best AS (
   WHERE category_id = $1
   GROUP BY brand_id
 )
-SELECT p.id, p.name, b.name AS brand, best.cents,
+SELECT p.id, p.name, b.name AS brand, best.category_is_estimated, best.cents,
   round(COALESCE(bb.years, t.years), 1) AS years,
   bb.years IS NOT NULL AS is_brand_data,
   COALESCE(bb.sources, t.sources) AS sources,
@@ -173,9 +187,11 @@ SELECT p.id, p.name, b.name AS brand, best.cents,
 FROM best
 JOIN products p ON p.id = best.product_id
 LEFT JOIN brands b ON b.id = p.brand_id
+CROSS JOIN normal n
 CROSS JOIN typical t
 LEFT JOIN by_brand bb ON bb.brand_id = p.brand_id
 LEFT JOIN scores sc ON sc.brand_id = p.brand_id
+WHERE NOT best.category_is_estimated OR best.cents >= n.cents * 0.25
 ORDER BY cents_per_year
 LIMIT 50
 ```
@@ -222,7 +238,7 @@ Casi todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos 
 
 | Pipeline | Cuándo | Qué hace |
 | --- | --- | --- |
-| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online y Cuenta DNI |
+| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online, Cuenta DNI y categorías estimadas |
 | [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y de puntajes de durabilidad, y anota en un issue los estudios nuevos que encuentra |
 | [Monitor de la base](../.github/workflows/base-de-datos.yml) | Cuatro veces por día | Evita que Supabase la pause. Avisa si no responde, si se está llenando o si una fuente dejó de actualizarse |
 | Copia de la base | Todas las noches | Corre en un repositorio privado, porque las copias tienen datos de usuarios |
@@ -233,6 +249,8 @@ Casi todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos 
 npm run import:online -- --solo "Frávega"
 npm run import:modo
 ```
+
+**Casi la mitad de los productos no está en ninguna tienda online**, así que nadie dice su categoría. `estimate:categories` la deduce del nombre y la marca, comparando con los que ya están clasificados. Si no está claro, queda vacía. Se calcula de nuevo todos los días, y cuando una tienda empieza a vender el producto, vale la de la tienda. Medido con 6.698 productos de categoría conocida: acierta el 90%.
 
 Los estudios de vida útil no se cargan solos: hay que leerlos para saber si el dato sirve y de qué país es. Los que ya se miraron están en `REVIEWED`, en `new-studies.ts`, para que no se avisen de nuevo.
 
@@ -250,6 +268,7 @@ Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican
 | `npm run import:online` | Tiendas online: precio, foto y categoría | 12 tiendas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |
+| `npm run estimate:categories` | Deduce la categoría de los productos que ninguna tienda clasificó | Los nombres ya cargados |
 | `npm run find:studies` | Muestra estudios nuevos sobre vida útil. No carga nada | OpenAlex, Zenodo, Unión Europea |
 | `npm run db:check` | Dice si la base está bien, cuánto ocupa y si hay datos viejos | |
 

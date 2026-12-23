@@ -59,6 +59,13 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run import:cuenta-dni
 
+      # Al final: aprende de lo que clasificaron las tiendas
+      - name: Categorías estimadas
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run estimate:categories
+
       # GitHub apaga las tareas programadas si el repo pasa 60 días sin
       # cambios. Volver a activarla reinicia esa cuenta.
       - name: Mantener activa esta tarea
