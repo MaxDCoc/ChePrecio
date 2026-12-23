@@ -309,4 +309,21 @@ describe('Importador del SEPA', () => {
     expect(dates).toContain('2026-11-26');
     expect(dates).not.toContain('2026-11-25');
   });
+
+  it('guarda su nombre aparte si el producto se muestra con otro', async () => {
+    const names = () =>
+      rows(`
+        SELECT p.name, p.sepa_name
+        FROM products p JOIN product_codes k ON k.product_id = p.id
+        WHERE k.code = '${YERBA}' AND k.chain_id IS NULL`);
+    expect(await names()).toEqual([{ name: 'YERBA 500 GR', sepa_name: null }]);
+
+    await db.query(
+      `UPDATE products SET name = 'Yerba Mate 500 g' WHERE name = 'YERBA 500 GR'`,
+    );
+    await run('2026-12-27', [chain('2026-12-27', DAY_ONE)]);
+    expect(await names()).toEqual([
+      { name: 'Yerba Mate 500 g', sepa_name: 'YERBA 500 GR' },
+    ]);
+  });
 });

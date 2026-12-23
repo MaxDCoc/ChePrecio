@@ -250,6 +250,12 @@ describe('Esquema de la base', () => {
       );
     });
 
+    it('categoría estimada sin decir cuál', async () => {
+      await expect(
+        insert('products', { name: 'X', category_is_estimated: true }),
+      ).rejects.toThrow(/products_category_is_estimated_check/);
+    });
+
     it('más arreglos que fallas', async () => {
       await expect(
         insert('failures', {
@@ -328,8 +334,7 @@ describe('Paso desde las tablas viejas', () => {
     );
     expect(old[0].t).toBeNull();
 
-    await db.undoLastMigration();
-    await db.undoLastMigration();
+    for (let i = 0; i < db.migrations.length; i++) await db.undoLastMigration();
     const left = await db.query<Row[]>(
       `SELECT tablename FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'migrations'`,

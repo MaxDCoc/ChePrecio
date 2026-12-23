@@ -359,6 +359,7 @@ function saveCollectedProducts(
         ? []
         : [...product.banderas].map((b) => chainIds.get(b) as number),
       name,
+      sepaName: name,
       brand: product.brand,
       content: findContent(name, Number(product.amount), product.unit),
     };

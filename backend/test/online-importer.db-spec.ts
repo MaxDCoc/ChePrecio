@@ -179,6 +179,47 @@ describe('Importador de tiendas online', () => {
     ]);
   });
 
+  it('la categoría de la tienda reemplaza a la estimada', async () => {
+    const codes = ['7790000000019', '7790000000026', '7790000000033'];
+    await db.query(
+      `INSERT INTO categories (name, kind) VALUES ('Jugos', 'consumable')`,
+    );
+    await db.query(
+      `WITH added AS (
+         INSERT INTO products (name, category_id, category_is_estimated)
+         SELECT 'YERBA ' || code, 1, true FROM unnest($1::text[]) AS code
+         RETURNING id, name)
+       INSERT INTO product_codes (code, product_id)
+       SELECT substr(name, 7), id FROM added`,
+      [[...codes, '7790000000040']],
+    );
+    await saveOnlineStore(
+      db,
+      NALDO,
+      codes.map((barcode, i) =>
+        offer({
+          barcode,
+          storeCode: `${i}`,
+          name: `Yerba ${i}`,
+          modelField: null,
+          path: ['Almacén', 'Yerbas'],
+        }),
+      ),
+      '2026-12-23',
+    );
+    const rows = await db.query<Record<string, unknown>[]>(
+      `SELECT c.name AS category, p.category_is_estimated AS estimated,
+         count(*)::int AS n
+       FROM products p JOIN categories c ON c.id = p.category_id
+       GROUP BY 1, 2 ORDER BY 1`,
+    );
+    // Las estimadas tampoco votan: si no, "Yerbas" pasaría a llamarse "Jugos"
+    expect(rows).toEqual([
+      { category: 'Jugos', estimated: true, n: 1 },
+      { category: 'Yerbas', estimated: false, n: 3 },
+    ]);
+  });
+
   it('mejora las marcas en mayúsculas, menos las siglas', async () => {
     await saveOnlineStore(
       db,

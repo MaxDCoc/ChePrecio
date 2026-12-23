@@ -209,7 +209,8 @@ async function matchByModel(
 type SavedOffer = ClassifiedOffer & { productId: string };
 
 // Completa nombre, foto, categoría, modelo y contenido. El SEPA manda nombres como
-// "GALL OREO X118": se cambian por los de la primera tienda que lo tenga.
+// "GALL OREO X118": se cambian por los de la primera tienda que lo tenga. La
+// categoría de una tienda reemplaza a la que se había deducido del nombre.
 async function describeProducts(
   db: Database,
   offers: SavedOffer[],
@@ -220,7 +221,7 @@ async function describeProducts(
         db,
         `SELECT p.id, c.name AS category FROM products p
          JOIN categories c ON c.id = p.category_id
-         WHERE p.id = ANY ($1::bigint[])`,
+         WHERE p.id = ANY ($1::bigint[]) AND NOT p.category_is_estimated`,
         [offers.map((offer) => offer.productId)],
       )
     ).map((row) => [row.id, row.category]),
@@ -254,7 +255,11 @@ async function describeProducts(
     `UPDATE products p SET
        name = CASE WHEN p.image_url IS NULL THEN n.name ELSE p.name END,
        image_url = COALESCE(p.image_url, n.image_url),
-       category_id = COALESCE(p.category_id, n.category_id),
+       category_id = CASE WHEN p.category_is_estimated
+         THEN COALESCE(n.category_id, p.category_id)
+         ELSE COALESCE(p.category_id, n.category_id) END,
+       category_is_estimated =
+         p.category_is_estimated AND n.category_id IS NULL,
        model = COALESCE(p.model, n.model),
        content_amount = CASE WHEN n.is_device THEN NULL
          WHEN p.image_url IS NULL AND n.amount IS NOT NULL THEN n.amount
@@ -268,7 +273,8 @@ async function describeProducts(
        AS n (id, name, image_url, category_id, model, is_device, amount, unit)
      WHERE p.id = n.id
        AND ((p.image_url IS NULL AND n.image_url IS NOT NULL)
-         OR p.category_id IS NULL
+         OR (n.category_id IS NOT NULL
+           AND (p.category_id IS NULL OR p.category_is_estimated))
          OR (p.model IS NULL AND n.model IS NOT NULL))`,
     (offer) => {
       const content =

@@ -8,6 +8,8 @@ export interface IncomingProduct {
   // Vacío = código universal. Si no, las cadenas donde vale ese código.
   chainIds: number[];
   name: string;
+  // Solo el SEPA: su nombre se guarda aparte cuando no es el que se muestra
+  sepaName?: string;
   brand: string;
   content: Content | null;
 }
@@ -68,8 +70,8 @@ async function findCodes(
 }
 
 // Guarda los productos que no estaban y devuelve el id de cada uno, en el
-// mismo orden. Si ya existía, solo completa la marca o el contenido faltante:
-// el nombre queda como lo cargó la primera fuente.
+// mismo orden. Si ya existía, solo completa la marca, el contenido o el nombre
+// del SEPA que falte: el nombre queda como lo cargó la primera fuente.
 export async function saveProducts(
   db: Database,
   products: IncomingProduct[],
@@ -126,17 +128,20 @@ export async function saveProducts(
      SET brand_id = COALESCE(p.brand_id, n.brand_id),
          content_amount = COALESCE(p.content_amount, n.amount),
          content_unit = COALESCE(p.content_unit, n.unit),
+         sepa_name = COALESCE(p.sepa_name, NULLIF(n.sepa_name, p.name)),
          updated_at = now()
-     FROM unnest($1::bigint[], $2::int[], $3::numeric[], $4::text[])
-       AS n (id, brand_id, amount, unit)
+     FROM unnest($1::bigint[], $2::int[], $3::numeric[], $4::text[], $5::text[])
+       AS n (id, brand_id, amount, unit, sepa_name)
      WHERE p.id = n.id
        AND ((p.brand_id IS NULL AND n.brand_id IS NOT NULL)
-         OR (p.content_amount IS NULL AND n.amount IS NOT NULL))`,
+         OR (p.content_amount IS NULL AND n.amount IS NOT NULL)
+         OR (p.sepa_name IS NULL AND n.sepa_name <> p.name))`,
     ({ product, id }) => [
       id,
       brandOf(product),
       product.content?.amount ?? null,
       product.content?.unit ?? null,
+      product.sepaName ?? null,
     ],
   );
   await sendRows(

@@ -23,6 +23,10 @@ export type ContentUnit = 'ml' | 'g' | 'unit' | 'm';
 @Index('products_name_search', { synchronize: false })
 @Check('products_content_amount_check', `content_amount > 0`)
 @Check('products_content_unit_check', `content_unit IN ('ml','g','unit','m')`)
+@Check(
+  'products_category_is_estimated_check',
+  `category_id IS NOT NULL OR NOT category_is_estimated`,
+)
 export class Product {
   // Los id bigint llegan como texto; no hace falta convertirlos
   @PrimaryGeneratedColumn('identity', {
@@ -34,6 +38,10 @@ export class Product {
 
   @Column({ type: 'text' })
   name: string;
+
+  // Cómo lo llama el SEPA ("GALL OREO X118"), si "name" es otro
+  @Column({ name: 'sepa_name', type: 'text', nullable: true })
+  sepaName: string | null;
 
   @ManyToOne(() => Brand, { nullable: true })
   @JoinColumn({
@@ -54,6 +62,10 @@ export class Product {
 
   @Column({ name: 'category_id', type: 'integer', nullable: true })
   categoryId: number | null;
+
+  // La categoría se dedujo del nombre: puede estar mal
+  @Column({ name: 'category_is_estimated', type: 'boolean', default: false })
+  categoryIsEstimated: boolean;
 
   @Column({ type: 'text', nullable: true })
   model: string | null;
