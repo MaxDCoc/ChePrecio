@@ -135,8 +135,8 @@ describe('Consultas de docs/base-de-datos.md', () => {
     ]);
   });
 
-  it('qué se rompe', async () => {
-    expect(await run('Qué se rompe', [2])).toMatchObject([
+  it('cuánto se arregla', async () => {
+    expect(await run('Cuánto se arregla', [2])).toMatchObject([
       { fault: 'No desagota', repaired_percent: '75' },
       { fault: 'No enciende', repaired_percent: '20' },
     ]);

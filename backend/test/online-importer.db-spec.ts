@@ -121,6 +121,33 @@ describe('Importador de tiendas online', () => {
     expect(kinds).toEqual(['consumable', 'consumable', 'consumable']);
   });
 
+  it('un soporte no queda como televisor aunque la tienda los mezcle', async () => {
+    const tv = (code: number, name: string, path: string[]) =>
+      offer({
+        storeCode: `${code}`,
+        barcode: `${7790000000000 + code}`,
+        name,
+        path,
+        modelField: null,
+      });
+    const names = ['Smart TV BGH 32', 'Smart TV BGH 43', 'Smart TV BGH 50'];
+    await saveOnlineStore(
+      db,
+      FRAVEGA,
+      names.map((name, i) => tv(i, name, ['TV', 'Televisores'])),
+      '2026-12-23',
+    );
+    const mixed = [...names, 'Soporte para TV de 32'];
+    await saveOnlineStore(
+      db,
+      NALDO,
+      mixed.map((name, i) => tv(i, name, ['Electro', 'Imagen'])),
+      '2026-12-23',
+    );
+    const categories = (await products()).map((product) => product.category);
+    expect(categories).toEqual(['Televisor', 'Televisor', 'Televisor', null]);
+  });
+
   it('descarta un aparato con un precio imposible', async () => {
     const offers = Array.from({ length: 10 }, (_, i) =>
       offer({

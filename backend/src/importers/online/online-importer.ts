@@ -18,7 +18,7 @@ import {
   classify,
   translateCategories,
 } from './categories';
-import { isDeviceName, modelIsEnough } from './durables';
+import { checkDevice, isDeviceName, modelIsEnough } from './durables';
 import type { OnlineOffer } from './offer';
 
 export interface StoreInfo {
@@ -236,8 +236,14 @@ async function describeProducts(
     })),
     existing.map((row) => row.name).filter((name) => !isDeviceName(name)),
   );
-  const nameOf = (offer: SavedOffer) =>
-    offer.isOwnCategory ? offer.category : translations.get(offer.category);
+  const nameOf = (offer: SavedOffer) => {
+    if (offer.isOwnCategory) return offer.category;
+    const name = translations.get(offer.category);
+    // Aunque los demás de su categoría sean televisores, el soporte no lo es
+    const isWrong =
+      name && isDeviceName(name) && checkDevice(name, offer.name) !== 'device';
+    return isWrong ? undefined : name;
+  };
 
   const ids = await saveUsedCategories(db, offers, nameOf);
 

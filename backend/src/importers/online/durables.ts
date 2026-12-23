@@ -201,7 +201,10 @@ export function findDurableCategory(path: string[]): string | null {
 
 // ¿El nombre solo, sin mirar la ruta, es el de un aparato?
 export function isDeviceName(name: string): boolean {
-  return matchCategory([name]) !== null;
+  return (
+    DEVICES.some((device) => device.name === name) ||
+    matchCategory([name]) !== null
+  );
 }
 
 function matchCategory(path: string[]): string | null {

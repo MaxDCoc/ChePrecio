@@ -16,7 +16,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `promotions` | Promos de medios de pago. `promotion_chains` y `promotion_payment_methods` dicen dónde y con qué |
 | `payment_methods` | Bancos, tarjetas y billeteras |
 | `lifespans` | Años de vida útil por categoría y, a veces, por marca |
-| `failures` | Qué se rompe y cuántas veces se pudo arreglar |
+| `failures` | Cuántos aparatos rotos llegaron a un taller y cuántos se pudieron arreglar, por categoría y marca |
 | `sources`, `import_runs` | De dónde salió cada dato y cómo terminó cada carga |
 | `users`, `user_payment_methods`, `scans`, `owned_items`, `item_checks` | Lo que carga la gente en la app. Empiezan vacías |
 
@@ -26,8 +26,9 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 - `offer_cents` y `offer_text`: ofertas con condición ("2do al 50%", "Llevando 3"). Hay que mostrarlas con su texto, no como el precio.
 - `list_cents`: el precio de lista, para mostrar tachado.
 
-### Dos reglas para no mostrar disparates
+### Tres reglas para no mostrar disparates
 
+- De una sucursal hay que mostrar la dirección. El nombre que manda el SEPA es interno y confunde: "454 - PARQUE CHACABUCO" queda en Sarmiento 814, en el centro. Para saber dónde está, valen `lat` y `lng`: la provincia de algunas sucursales viene mal.
 - Las tiendas a veces publican precios mal cargados. Las consultas de abajo ignoran los que están a menos del 25% de lo normal para ese producto.
 - La vida útil es un promedio de la categoría, salvo que `is_brand_data` diga que es de la marca. Hay que aclararlo en pantalla, con la fuente.
 
@@ -192,7 +193,7 @@ GROUP BY p.id
 ORDER BY p.percent_off DESC NULLS LAST, p.installments DESC NULLS LAST
 ```
 
-### Qué se rompe
+### Cuánto se arregla
 
 `$1`: categoría.
 
