@@ -55,6 +55,21 @@ export async function replaceChainPrices(
   );
 }
 
+// Cada día cambian unos 30.000 precios (5 MB). Con un mes de historial la
+// base entra en los 500 MB del plan gratis de Supabase.
+const HISTORY_DAYS = 30;
+
+// Borra los precios que dejaron de valer hace más de un mes
+export async function removeOldHistory(
+  db: Database,
+  today: string,
+): Promise<void> {
+  await db.query(`DELETE FROM prices WHERE valid_to < $1::date - $2::int`, [
+    today,
+    HISTORY_DAYS,
+  ]);
+}
+
 // Borra los grupos de sucursales que ya no usa ningún precio
 export async function removeUnusedGroups(db: Database): Promise<void> {
   await db.query(

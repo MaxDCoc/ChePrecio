@@ -1,0 +1,48 @@
+# .github/workflows/base-de-datos.yml
+name: Monitor de la base
+
+# Supabase pausa las bases gratis que nadie usa durante una semana.
+# Esto la consulta todos los días. Si no responde o tiene un problema, el
+# pipeline falla y GitHub manda un mail.
+on:
+  schedule:
+    - cron: '17 11 * * *'   # todos los días a las 8:17 de Argentina
+  workflow_dispatch:         # también se puede correr a mano
+
+permissions:
+  contents: read
+  actions: write             # para el último paso
+
+jobs:
+  consultar:
+    name: Consultar la base
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: backend
+        run: npm ci
+
+      - name: Consultar la base
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:check
+
+      # GitHub apaga las tareas programadas si el repo pasa 60 días sin
+      # cambios. Volver a activarla reinicia esa cuenta.
+      - name: Mantener activa esta tarea
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable base-de-datos.yml --repo "$GITHUB_REPOSITORY"

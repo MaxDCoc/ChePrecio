@@ -2,7 +2,11 @@
 import type { DataSource } from 'typeorm';
 import { findContent } from '../shared/content';
 import { findSourceId, select, sendRows } from '../shared/database';
-import { removeUnusedGroups, replaceChainPrices } from '../shared/prices';
+import {
+  removeOldHistory,
+  removeUnusedGroups,
+  replaceChainPrices,
+} from '../shared/prices';
 import { saveProducts } from '../shared/products';
 import { PriceCollector } from './price-collector';
 import { chainName, importOrder } from './sepa-chains';
@@ -74,6 +78,11 @@ export async function importSepa(
       }
       inner.close();
     }
+    const dates = results
+      .filter((result) => result.status === 'ok')
+      .map((result) => result.dataDate)
+      .sort();
+    if (dates.length > 0) await removeOldHistory(db, dates[dates.length - 1]);
     await removeUnusedGroups(db);
     return results;
   } finally {

@@ -1,0 +1,45 @@
+// src/monitor/run.ts
+// Uso: npm run db:check
+// Consulta la base como lo haría la app. Hacerlo todos los días evita que
+// Supabase la pause, y si algo anda mal termina con error para que avise.
+import { connect } from '../importers/shared/database';
+import { getDatabaseStatus } from './database-status';
+
+const ATTEMPTS = 3;
+const WAIT_MS = 30_000;
+
+async function check(): Promise<void> {
+  const db = await connect();
+  try {
+    const status = await getDatabaseStatus(db);
+    console.log(`${status.prices} precios vigentes, ${status.sizeMb} MB`);
+    for (const { source, date } of status.lastImports) {
+      console.log(`  ${source}: datos del ${date}`);
+    }
+    for (const problem of status.problems) {
+      console.error(`PROBLEMA: ${problem}`);
+      process.exitCode = 1;
+    }
+  } finally {
+    await db.destroy();
+  }
+}
+
+// Un corte de unos segundos no es para alarmarse: se prueba tres veces
+async function main(): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await check();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`Intento ${attempt}: la base no responde (${reason})`);
+      if (attempt === ATTEMPTS) {
+        process.exitCode = 1;
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+    }
+  }
+}
+
+void main();

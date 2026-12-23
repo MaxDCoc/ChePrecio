@@ -26,7 +26,8 @@
     "import:lifespan": "ts-node src/importers/lifespan/run.ts",
     "import:modo": "ts-node src/importers/modo/run.ts",
     "import:online": "ts-node src/importers/online/run.ts",
-    "import:cuenta-dni": "ts-node src/importers/cuenta-dni/run.ts"
+    "import:cuenta-dni": "ts-node src/importers/cuenta-dni/run.ts",
+    "db:check": "ts-node src/monitor/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.106.0",
