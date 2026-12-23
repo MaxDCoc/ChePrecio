@@ -1,0 +1,69 @@
+# .github/workflows/actualizar-precios.yml
+name: Actualizar precios
+
+# Carga todos los días los precios y las promos nuevas. Cada fuente va por
+# separado: si una falla, las demás se cargan igual, el pipeline queda en rojo
+# y GitHub manda un mail. Los precios que ya estaban no se pierden.
+on:
+  schedule:
+    - cron: '40 20 * * *'    # 17:40 de Argentina: el SEPA publica a las 16:20
+  workflow_dispatch:         # también se puede correr a mano
+
+permissions:
+  contents: read
+  actions: write             # para el último paso
+
+# Nunca dos cargas a la vez
+concurrency:
+  group: actualizar-precios
+
+jobs:
+  cargar:
+    name: Cargar precios y promos
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Precios por sucursal (SEPA)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run import:sepa
+
+      # Frávega y MODO no aceptan pedidos desde los servidores de GitHub:
+      # se cargan desde una computadora
+      - name: Tiendas online
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run import:online -- --sin "Frávega"
+
+      - name: Promos de Cuenta DNI
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run import:cuenta-dni
+
+      # GitHub apaga las tareas programadas si el repo pasa 60 días sin
+      # cambios. Volver a activarla reinicia esa cuenta.
+      - name: Mantener activa esta tarea
+        if: ${{ !cancelled() }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable actualizar-precios.yml --repo "$GITHUB_REPOSITORY"
