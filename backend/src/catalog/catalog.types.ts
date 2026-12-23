@@ -1,5 +1,8 @@
 // src/catalog/catalog.types.ts
-import type { ContentUnit } from '../entities';
+// Lo que contesta el catálogo. La app móvil usa estos mismos tipos, así que
+// este archivo no puede importar nada del backend.
+
+export type ContentUnit = 'ml' | 'g' | 'unit' | 'm';
 
 // Los importes van en centavos, como en la base
 export type CategoryKind = 'consumable' | 'durable';

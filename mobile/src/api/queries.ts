@@ -1,0 +1,99 @@
+import {
+  keepPreviousData,
+  queryOptions,
+  QueryClient,
+} from '@tanstack/react-query';
+import type { Place } from '@/lib/place';
+import { ApiError, get } from './client';
+import type {
+  CategoryResult,
+  Comparison,
+  ProductDetail,
+  ProductOffers,
+  ProductResult,
+} from './types';
+
+const MINUTE = 60_000;
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Los precios se cargan una vez por día
+      staleTime: 10 * MINUTE,
+      gcTime: 60 * MINUTE,
+      // Si no existe, insistir no sirve
+      retry: (count, error) =>
+        count < 2 && !(error instanceof ApiError && error.status >= 400),
+    },
+  },
+});
+
+// Tres decimales son unos 100 metros: alcanza para saber qué queda cerca y no
+// le cuenta a nadie dónde vive cada uno
+const near = (place: Place) => ({
+  lat: place.point && Number(place.point.lat.toFixed(3)),
+  lng: place.point && Number(place.point.lng.toFixed(3)),
+  km: place.km,
+});
+
+export const searchQuery = (text: string) =>
+  queryOptions({
+    queryKey: ['search', text],
+    queryFn: ({ signal }) =>
+      get<ProductResult[]>('/products', { search: text }, signal),
+    enabled: text.length >= 2,
+    // Mientras busca, quedan los resultados anteriores: no parpadea
+    placeholderData: keepPreviousData,
+  });
+
+export const categoriesQuery = (search?: string) =>
+  queryOptions({
+    queryKey: ['categories', search ?? null],
+    queryFn: ({ signal }) =>
+      get<CategoryResult[]>('/categories', { search }, signal),
+    enabled: search === undefined || search.length >= 2,
+    placeholderData: search === undefined ? undefined : keepPreviousData,
+  });
+
+export const productQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['product', id],
+    queryFn: ({ signal }) => get<ProductDetail>(`/products/${id}`, {}, signal),
+  });
+
+export const fetchByBarcode = (code: string) =>
+  get<ProductDetail>(`/products/barcode/${code}`);
+
+export const offersQuery = (id: string, place: Place) =>
+  queryOptions({
+    queryKey: ['offers', id, near(place)],
+    queryFn: ({ signal }) =>
+      get<ProductOffers>(`/products/${id}/offers`, near(place), signal),
+    placeholderData: keepPreviousData,
+  });
+
+export const comparisonQuery = (
+  categoryId: number,
+  place: Place,
+  productId?: string,
+  size?: number,
+) =>
+  queryOptions({
+    queryKey: ['comparison', categoryId, near(place), productId, size],
+    queryFn: ({ signal }) =>
+      get<Comparison>(
+        `/categories/${categoryId}/comparison`,
+        { ...near(place), productId, size },
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+// Lo que ya se ve en la lista alcanza para abrir el producto al instante,
+// mientras llega el resto
+export function rememberPreview(product: ProductResult) {
+  queryClient.setQueryData(['preview', product.id], product);
+}
+
+export const findPreview = (id: string) =>
+  queryClient.getQueryData<ProductResult>(['preview', id]);
