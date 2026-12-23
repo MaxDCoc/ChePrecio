@@ -1,95 +1,75 @@
 // src/importers/shared/prices.ts
 import { createHash } from 'crypto';
 import { type Database, select, sendRows } from './database';
-
-export interface IncomingPrice {
-  productId: string;
-  storeIds: number[];
-  listCents: number;
-  promo1Cents: number | null;
-  promo1Text: string | null;
-  promo2Cents: number | null;
-  promo2Text: string | null;
-}
-
-const SAME_PRICE = `p.product_id = i.product_id AND p.group_id = i.group_id
-  AND p.list_cents = i.list_cents
-  AND p.promo1_cents IS NOT DISTINCT FROM i.promo1_cents
-  AND p.promo1_text IS NOT DISTINCT FROM i.promo1_text
-  AND p.promo2_cents IS NOT DISTINCT FROM i.promo2_cents
-  AND p.promo2_text IS NOT DISTINCT FROM i.promo2_text`;
+import { type CurrentPrice, diffPrices, type StorePrice } from './price-diff';
 
 // Reemplaza los precios vigentes de una cadena por los de la fecha nueva.
-// Los que siguen igual no se tocan; los que cambiaron o ya no están se
-// cierran con el último día en que se vieron. Va dentro de una transacción.
+// Los que siguen igual no se tocan. Va dentro de una transacción.
 export async function replaceChainPrices(
   db: Database,
   options: {
     sourceId: number;
     chainId: number;
     date: string;
-    // Fecha de la carga anterior: hasta ahí valieron los precios viejos
+    // Fecha de la carga anterior: hasta ahí se vieron los precios viejos
     previousDate: string | null;
-    prices: IncomingPrice[];
+    prices: StorePrice[];
   },
 ): Promise<void> {
-  const { sourceId, chainId, date, previousDate, prices } = options;
-  const groups = await saveStoreGroups(
-    db,
-    prices.map((price) => price.storeIds),
+  const { sourceId, chainId, date, prices } = options;
+  const lastSeen = options.previousDate ?? date;
+  const current = await findCurrentPrices(db, sourceId, chainId);
+  const { close, regroup, history, add } = diffPrices(current, prices);
+
+  const closing = [...close, ...regroup.map((row) => row.id)];
+  await db.query(
+    `UPDATE prices SET valid_to = GREATEST(valid_from, $2::date)
+     WHERE id = ANY ($1::bigint[])`,
+    [closing, lastSeen],
   );
 
-  await db.query(`CREATE TEMP TABLE incoming (
-    product_id bigint, group_id int, list_cents bigint,
-    promo1_cents bigint, promo1_text text, promo2_cents bigint, promo2_text text
-  ) ON COMMIT DROP`);
+  // Las reagrupadas se cierran y se reabren: si dos filas intercambian sus
+  // sucursales, en el medio no pueden quedar las dos con el mismo grupo
+  const newGroups = await saveStoreGroups(db, regroup);
   await sendRows(
     db,
-    prices.map((price, i) => ({ price, groupId: groups[i] })),
-    `INSERT INTO incoming SELECT * FROM unnest(
-       $1::bigint[], $2::int[], $3::bigint[],
-       $4::bigint[], $5::text[], $6::bigint[], $7::text[])`,
-    ({ price, groupId }) => [
-      price.productId,
-      groupId,
-      price.listCents,
-      price.promo1Cents,
-      price.promo1Text,
-      price.promo2Cents,
-      price.promo2Text,
-    ],
+    regroup.map((row, i) => ({ id: row.id, groupId: newGroups[i] })),
+    `UPDATE prices p SET group_id = n.group_id, valid_to = NULL
+     FROM unnest($1::bigint[], $2::int[]) AS n (id, group_id)
+     WHERE p.id = n.id`,
+    (row) => [row.id, row.groupId],
   );
-  await db.query('ANALYZE incoming');
 
-  // Un grupo siempre es de una sola cadena: alcanza con mirar la primera
-  await db.query(
-    `UPDATE prices p SET valid_to = GREATEST(p.valid_from, $3::date)
-     FROM store_groups g JOIN stores s ON s.id = g.store_ids[1]
-     WHERE p.group_id = g.id AND s.chain_id = $1
-       AND p.source_id = $2 AND p.valid_to IS NULL
-       AND NOT EXISTS (SELECT 1 FROM incoming i WHERE ${SAME_PRICE})`,
-    [chainId, sourceId, previousDate ?? date],
+  await insertPrices(
+    db,
+    sourceId,
+    history.map((row) => ({
+      ...row,
+      validTo: row.validFrom > lastSeen ? row.validFrom : lastSeen,
+    })),
   );
+  await insertPrices(
+    db,
+    sourceId,
+    add.map((row) => ({ ...row, validFrom: date, validTo: null })),
+  );
+}
+
+// Borra los grupos de sucursales que ya no usa ningún precio
+export async function removeUnusedGroups(db: Database): Promise<void> {
   await db.query(
-    `INSERT INTO prices (product_id, group_id, source_id, list_cents,
-       promo1_cents, promo1_text, promo2_cents, promo2_text, valid_from)
-     SELECT i.product_id, i.group_id, $1, i.list_cents,
-       i.promo1_cents, i.promo1_text, i.promo2_cents, i.promo2_text, $2
-     FROM incoming i
-     WHERE NOT EXISTS (
-       SELECT 1 FROM prices p
-       WHERE p.source_id = $1 AND p.valid_to IS NULL AND ${SAME_PRICE})`,
-    [sourceId, date],
+    `DELETE FROM store_groups g
+     WHERE NOT EXISTS (SELECT 1 FROM prices p WHERE p.group_id = g.id)`,
   );
 }
 
 // Id del grupo de cada lista de sucursales. La misma lista se guarda una vez.
 export async function saveStoreGroups(
   db: Database,
-  lists: number[][],
+  rows: { storeIds: number[] }[],
 ): Promise<number[]> {
   const byFingerprint = new Map<string, string>();
-  const fingerprints = lists.map((storeIds) => {
+  const fingerprints = rows.map(({ storeIds }) => {
     const list = [...storeIds].sort((a, b) => a - b).join(',');
     const fingerprint = createHash('md5').update(list).digest('hex');
     byFingerprint.set(fingerprint, `{${list}}`);
@@ -112,4 +92,84 @@ export async function saveStoreGroups(
   );
   const ids = new Map(saved.map((row) => [row.fingerprint, row.id]));
   return fingerprints.map((fingerprint) => ids.get(fingerprint) as number);
+}
+
+interface PriceRow {
+  id: string;
+  product_id: string;
+  group_id: number;
+  list_cents: string;
+  promo1_cents: string | null;
+  promo1_text: string | null;
+  promo2_cents: string | null;
+  promo2_text: string | null;
+  url: string | null;
+  valid_from: string;
+}
+
+async function findCurrentPrices(
+  db: Database,
+  sourceId: number,
+  chainId: number,
+): Promise<CurrentPrice[]> {
+  // Un grupo siempre es de una sola cadena: alcanza con mirar la primera
+  const groups = await select<{ id: number; store_ids: number[] }>(
+    db,
+    `SELECT g.id, g.store_ids FROM store_groups g
+     JOIN stores s ON s.id = g.store_ids[1] WHERE s.chain_id = $1`,
+    [chainId],
+  );
+  const storesOf = new Map(groups.map((row) => [row.id, row.store_ids]));
+  const rows = await select<PriceRow>(
+    db,
+    `SELECT id, product_id, group_id, list_cents, promo1_cents, promo1_text,
+       promo2_cents, promo2_text, url, valid_from::text AS valid_from
+     FROM prices
+     WHERE source_id = $1 AND valid_to IS NULL AND group_id = ANY ($2::int[])`,
+    [sourceId, [...storesOf.keys()]],
+  );
+  const toNumber = (cents: string | null) =>
+    cents === null ? null : Number(cents);
+  return rows.map((row) => ({
+    id: row.id,
+    productId: row.product_id,
+    storeIds: storesOf.get(row.group_id) as number[],
+    validFrom: row.valid_from,
+    listCents: Number(row.list_cents),
+    promo1Cents: toNumber(row.promo1_cents),
+    promo1Text: row.promo1_text,
+    promo2Cents: toNumber(row.promo2_cents),
+    promo2Text: row.promo2_text,
+    url: row.url,
+  }));
+}
+
+async function insertPrices(
+  db: Database,
+  sourceId: number,
+  prices: (StorePrice & { validFrom: string; validTo: string | null })[],
+): Promise<void> {
+  const groups = await saveStoreGroups(db, prices);
+  await sendRows(
+    db,
+    prices.map((price, i) => ({ price, groupId: groups[i] })),
+    `INSERT INTO prices (source_id, product_id, group_id, list_cents,
+       promo1_cents, promo1_text, promo2_cents, promo2_text, url,
+       valid_from, valid_to)
+     SELECT ${sourceId}, n.* FROM unnest(
+       $1::bigint[], $2::int[], $3::bigint[], $4::bigint[], $5::text[],
+       $6::bigint[], $7::text[], $8::text[], $9::date[], $10::date[]) AS n`,
+    ({ price, groupId }) => [
+      price.productId,
+      groupId,
+      price.listCents,
+      price.promo1Cents,
+      price.promo1Text,
+      price.promo2Cents,
+      price.promo2Text,
+      price.url ?? null,
+      price.validFrom,
+      price.validTo,
+    ],
+  );
 }

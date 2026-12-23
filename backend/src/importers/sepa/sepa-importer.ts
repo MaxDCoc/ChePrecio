@@ -2,7 +2,7 @@
 import type { DataSource } from 'typeorm';
 import { findContent } from '../shared/content';
 import { findSourceId, select, sendRows } from '../shared/database';
-import { replaceChainPrices } from '../shared/prices';
+import { removeUnusedGroups, replaceChainPrices } from '../shared/prices';
 import { saveProducts } from '../shared/products';
 import { PriceCollector } from './price-collector';
 import { chainName, importOrder } from './sepa-chains';
@@ -74,6 +74,7 @@ export async function importSepa(
       }
       inner.close();
     }
+    await removeUnusedGroups(db);
     return results;
   } finally {
     zip.close();
@@ -98,7 +99,13 @@ async function importComercio(
 
   const comercioText = await readText('comercio.csv');
   const dataDate = parseDataDate(comercioText) ?? fileDate;
-  const chains = await saveChains(db, parseChains(comercioText));
+  const stores = parseStores(await readText('sucursales.csv'));
+  // Algunas cadenas declaran banderas que ya no tienen ningún local
+  const active = new Set(stores.map((store) => store.bandera));
+  const chains = await saveChains(
+    db,
+    parseChains(comercioText).filter((chain) => active.has(chain.bandera)),
+  );
   const result = (
     chain: SavedChain,
     status: ChainResult['status'],
@@ -131,6 +138,8 @@ async function importComercio(
   if (pending.length === 0) return skipped;
 
   const runIds = await startRuns(db, sourceId, pending, dataDate);
+  const done: ChainResult[] = [];
+  const finished = new Set<number>();
   try {
     const collector = new PriceCollector();
     for await (const lines of readLines(
@@ -140,17 +149,19 @@ async function importComercio(
     }
     checkBanderas(collector, chains);
 
-    const stores = parseStores(await readText('sucursales.csv'));
     const storeIds = await saveStores(db, chains, stores, collector);
     const productIds = await saveCollectedProducts(db, chains, collector);
 
-    const done: ChainResult[] = [];
     for (const chain of pending) {
       const variants = collector.variantsOf(chain.bandera);
-      // Una bandera sin precios es un archivo incompleto, no un local vacío
-      const hasOldPrices = lastDates.has(chain.id);
-      if (variants.length === 0 && hasOldPrices) {
-        throw new Error(`${chain.name} no trae precios`);
+      // Sin precios es un archivo incompleto, no un local vacío: se
+      // conservan los anteriores y se sigue con las demás banderas
+      if (variants.length === 0) {
+        const message = 'el archivo no trae precios';
+        await failRuns(db, [runIds.get(chain.id) as string], message);
+        done.push(result(chain, 'failed', message));
+        finished.add(chain.id);
+        continue;
       }
       const rowsRead = collector.banderas.get(chain.bandera)?.rowsRead ?? 0;
       const rowsSaved = variants.reduce((n, v) => n + v.sucursales.length, 0);
@@ -176,19 +187,18 @@ async function importComercio(
         );
       });
       done.push({ ...result(chain, 'ok'), rowsRead, rowsSaved });
+      finished.add(chain.id);
     }
     return [...done, ...skipped];
   } catch (error) {
     // Se registra y se sigue con las demás cadenas: los precios que ya
     // estaban siguen vigentes con su fecha anterior
     const message = error instanceof Error ? error.message : String(error);
-    await db.query(
-      `UPDATE import_runs SET status = 'failed', error = $2, finished_at = now()
-       WHERE id = ANY ($1) AND status = 'running'`,
-      [[...runIds.values()], message],
-    );
+    await failRuns(db, [...runIds.values()], message);
+    const unfinished = pending.filter((chain) => !finished.has(chain.id));
     return [
-      ...pending.map((chain) => result(chain, 'failed', message)),
+      ...done,
+      ...unfinished.map((chain) => result(chain, 'failed', message)),
       ...skipped,
     ];
   }
@@ -242,6 +252,14 @@ async function startRuns(
     [sourceId, chains.map((chain) => chain.id), dataDate],
   );
   return new Map(rows.map((row) => [row.chain_id, row.id]));
+}
+
+async function failRuns(db: DataSource, ids: string[], message: string) {
+  await db.query(
+    `UPDATE import_runs SET status = 'failed', error = $2, finished_at = now()
+     WHERE id = ANY ($1) AND status = 'running'`,
+    [ids, message],
+  );
 }
 
 function checkBanderas(collector: PriceCollector, chains: SavedChain[]) {

@@ -1,0 +1,166 @@
+// src/importers/lifespan/lifespan-importer.ts
+import { createReadStream } from 'fs';
+import type { DataSource } from 'typeorm';
+import { brandKey } from '../shared/brand';
+import { saveCategories } from '../shared/categories';
+import { findSourceId, recordRun, sendRows } from '../shared/database';
+import { saveBrands } from '../shared/products';
+import { EWASTE_GUIDE, HOP_STUDY, weibullMean } from './general-studies';
+import { PROMPT_STUDY } from './prompt-study';
+import { countRepairs } from './repairs';
+
+interface Lifespan {
+  category: string;
+  brand: string | null;
+  years: number;
+  sample: number | null;
+  region: string;
+  studyYear: number;
+  notes: string | null;
+}
+
+const ANY_FAULT = 'Cualquier falla';
+
+export async function importLifespans(db: DataSource): Promise<number> {
+  const byBrand = Object.entries(PROMPT_STUDY).flatMap(([category, brands]) =>
+    brands.map(
+      ([brand, sample, years, months, approximate]): Lifespan => ({
+        category,
+        brand,
+        years: years + months / 12,
+        sample,
+        region: 'Unión Europea',
+        studyYear: 2021,
+        notes: approximate
+          ? 'Marca nueva en el mercado estudiado: promedio menos preciso'
+          : null,
+      }),
+    ),
+  );
+  const guide = EWASTE_GUIDE.map(
+    ([category, shape, scale, notes]): Lifespan => ({
+      category,
+      brand: null,
+      years: weibullMean(shape, scale),
+      sample: null,
+      region: 'Unión Europea',
+      studyYear: 2026,
+      notes: notes ?? null,
+    }),
+  );
+  const france = HOP_STUDY.map(
+    ([category, years, studyYear]): Lifespan => ({
+      category,
+      brand: null,
+      years,
+      sample: null,
+      region: 'Francia',
+      studyYear,
+      notes: 'Años de uso promedio',
+    }),
+  );
+
+  await saveLifespans(db, byBrand, {
+    name: 'PROMPT',
+    url: 'https://cdn.shopify.com/s/files/1/0730/6647/9944/files/2021_PROMPT-lifecycle-and-replacement-reasons-report.pdf',
+  });
+  await saveLifespans(db, guide, {
+    name: 'Guía de residuos electrónicos (ONU)',
+    url: 'https://ewastemonitor.info/wp-content/uploads/2026/02/E-waste-Statistics-Guidelines-Third-Edition.pdf',
+    license: 'CC BY-NC-SA',
+  });
+  await saveLifespans(db, france, {
+    name: 'HOP',
+    url: 'https://www.halteobsolescence.org/durabilite-appareils-obsolescence',
+  });
+  return byBrand.length + guide.length + france.length;
+}
+
+async function saveLifespans(
+  db: DataSource,
+  rows: Lifespan[],
+  source: { name: string; url: string; license?: string },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const sourceId = await findSourceId(tx, { ...source, kind: 'lifespan' });
+    const categories = await saveCategories(
+      tx,
+      rows.map((row) => row.category),
+      'durable',
+    );
+    const brands = await saveBrands(
+      tx,
+      rows.flatMap((row) => row.brand ?? []),
+    );
+    await sendRows(
+      tx,
+      rows,
+      `INSERT INTO lifespans (source_id, category_id, brand_id, years,
+         sample_size, region, study_year, notes)
+       SELECT ${sourceId}, n.* FROM unnest($1::int[], $2::int[], $3::numeric[],
+         $4::int[], $5::text[], $6::smallint[], $7::text[]) AS n
+       ON CONFLICT (category_id, brand_id, model, source_id, study_year)
+       DO UPDATE SET years = excluded.years, sample_size = excluded.sample_size,
+         region = excluded.region, notes = excluded.notes`,
+      (row) => [
+        categories.get(row.category),
+        row.brand && brands.get(brandKey(row.brand)),
+        row.years.toFixed(1),
+        row.sample,
+        row.region,
+        row.studyYear,
+        row.notes,
+      ],
+    );
+    await recordRun(tx, sourceId, today(), rows.length, rows.length);
+  });
+}
+
+// Open Repair: intentos de reparación en talleres comunitarios.
+// Dice qué tan seguido se puede arreglar algo, no cada cuánto se rompe.
+export async function importRepairs(
+  db: DataSource,
+  csvPath: string,
+): Promise<{ rowsRead: number; rowsSaved: number }> {
+  const { counts, rowsRead, lastDate } = await countRepairs(
+    createReadStream(csvPath),
+  );
+  await db.transaction(async (tx) => {
+    const sourceId = await findSourceId(tx, {
+      name: 'Open Repair Alliance',
+      kind: 'repairs',
+      url: 'https://openrepair.org/open-data/downloads/',
+      license: 'CC BY-SA 4.0',
+    });
+    const categories = await saveCategories(
+      tx,
+      counts.map((count) => count.category),
+      'durable',
+    );
+    const brands = await saveBrands(
+      tx,
+      counts.flatMap((count) => count.brand ?? []),
+    );
+    await sendRows(
+      tx,
+      counts,
+      `INSERT INTO failures (source_id, fault, category_id, brand_id, cases, repaired)
+       SELECT ${sourceId}, '${ANY_FAULT}', n.*
+       FROM unnest($1::int[], $2::int[], $3::int[], $4::int[]) AS n
+       ON CONFLICT (category_id, brand_id, fault, source_id)
+       DO UPDATE SET cases = excluded.cases, repaired = excluded.repaired`,
+      (count) => [
+        categories.get(count.category),
+        count.brand && brands.get(brandKey(count.brand)),
+        count.cases,
+        count.repaired,
+      ],
+    );
+    await recordRun(tx, sourceId, lastDate, rowsRead, counts.length);
+  });
+  return { rowsRead, rowsSaved: counts.length };
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}

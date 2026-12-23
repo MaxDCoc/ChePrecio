@@ -25,8 +25,11 @@ export async function saveBrands(
   await sendRows(
     db,
     [...byKey],
+    // "PHILIPS" pasa a "Philips" si alguien lo escribe así. Las siglas quedan.
     `INSERT INTO brands (key, name) SELECT * FROM unnest($1::text[], $2::text[])
-     ON CONFLICT (key) DO NOTHING`,
+     ON CONFLICT (key) DO UPDATE SET name = excluded.name
+     WHERE brands.name = upper(brands.name)
+       AND excluded.name <> upper(excluded.name) AND length(excluded.name) > 4`,
     (row) => row,
   );
   const saved = await select<{ id: number; key: string }>(

@@ -64,3 +64,23 @@ export async function findSourceId(
   );
   return id;
 }
+
+// Deja constancia de una carga que terminó bien. Repetirla el mismo día
+// actualiza el registro en vez de duplicarlo.
+export async function recordRun(
+  db: Database,
+  sourceId: number,
+  dataDate: string,
+  rowsRead: number,
+  rowsSaved: number,
+): Promise<void> {
+  await db.query(
+    `INSERT INTO import_runs
+       (source_id, data_date, status, rows_read, rows_saved, finished_at)
+     VALUES ($1, $2, 'ok', $3, $4, now())
+     ON CONFLICT (source_id, chain_id, data_date) WHERE status = 'ok'
+     DO UPDATE SET rows_read = excluded.rows_read,
+       rows_saved = excluded.rows_saved, finished_at = now()`,
+    [sourceId, dataDate, rowsRead, rowsSaved],
+  );
+}

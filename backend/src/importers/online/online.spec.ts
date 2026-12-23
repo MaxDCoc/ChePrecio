@@ -1,0 +1,205 @@
+import { translateCategories } from './categories';
+import { readCotoRecord } from './coto';
+import {
+  findDurableBranches,
+  findDurableCategory,
+  findModel,
+  sectionKind,
+} from './durables';
+import { readVtexProduct, type VtexProduct } from './vtex';
+
+function vtexProduct(
+  prices: [price: number, list: number, available: number][],
+  changes: Partial<VtexProduct> = {},
+): VtexProduct {
+  return {
+    productName: 'Arroz  largo fino Gallo 1 kg',
+    brand: 'Gallo',
+    categories: ['/Almacén/Arroz/', '/Almacén/'],
+    link: 'https://tienda/arroz/p',
+    items: [
+      {
+        itemId: '77',
+        ean: '7790070411716',
+        images: [{ imageUrl: 'https://tienda/arroz.jpg' }],
+        sellers: prices.map(([Price, ListPrice, AvailableQuantity]) => ({
+          commertialOffer: { Price, ListPrice, AvailableQuantity },
+        })),
+      },
+    ],
+    ...changes,
+  };
+}
+
+describe('tiendas VTEX', () => {
+  it('lee un producto con descuento', () => {
+    expect(readVtexProduct(vtexProduct([[900, 1000, 5]]))).toEqual([
+      {
+        barcode: '7790070411716',
+        storeCode: '77',
+        name: 'Arroz largo fino Gallo 1 kg',
+        brand: 'Gallo',
+        model: null,
+        category: 'Arroz',
+        kind: 'consumable',
+        isOwnCategory: false,
+        imageUrl: 'https://tienda/arroz.jpg',
+        url: 'https://tienda/arroz/p',
+        listCents: 100_000,
+        promo1Cents: 90_000,
+        promo1Text: 'Oferta online',
+        promo2Cents: null,
+        promo2Text: null,
+      },
+    ]);
+  });
+
+  it('elige el vendedor más barato que tenga stock', () => {
+    const [offer] = readVtexProduct(
+      vtexProduct([
+        [500, 500, 0],
+        [0, 0, 10],
+        [800, 800, 3],
+        [700, 700, 1],
+      ]),
+    );
+    expect(offer.listCents).toBe(70_000);
+  });
+
+  it('ignora un precio anterior disparatado', () => {
+    const [offer] = readVtexProduct(vtexProduct([[4650, 384298, 1]]));
+    expect(offer).toMatchObject({ listCents: 465_000, promo1Cents: null });
+  });
+
+  it('sin stock no hay oferta', () => {
+    expect(readVtexProduct(vtexProduct([[500, 500, 0]]))).toEqual([]);
+  });
+
+  it('un electrodoméstico lleva nuestra categoría y su modelo', () => {
+    const [offer] = readVtexProduct(
+      vtexProduct([[589999, 739999, 1]], {
+        productName: 'LAV.PHILCO PHLF64BN 6KG BCO',
+        brand: 'Philco',
+        categories: ['/Lavado/Lavarropas/'],
+      }),
+    );
+    expect(offer).toMatchObject({
+      category: 'Lavarropas',
+      kind: 'durable',
+      isOwnCategory: true,
+      model: 'PHLF64BN',
+    });
+  });
+});
+
+describe('Coto', () => {
+  const record = (changes: Record<string, string[]> = {}) => ({
+    attributes: {
+      'record.id': ['00024676-00024676-200'],
+      'product.displayName': ['Flan Royal Vainilla  16g'],
+      'product.MARCA': ['ROYAL'],
+      'product.eanPrincipal': ['7622201705299'],
+      'product.category': ['Flanes'],
+      'product.LDEPAR': ['ALMACEN'],
+      'sku.activePrice': ['1840.000000'],
+      'product.dtoDescuentos': [
+        JSON.stringify([
+          { textoDescuento: '2x1', precioDesc: '920.00' },
+          { textoDescuento: '35%Dto', precioDesc: '1196.00' },
+        ]),
+      ],
+      ...changes,
+    },
+  });
+
+  it('lee el precio y separa los descuentos con condiciones', () => {
+    expect(readCotoRecord(record())).toMatchObject([
+      {
+        barcode: '7622201705299',
+        name: 'Flan Royal Vainilla 16g',
+        category: 'Flanes',
+        kind: 'consumable',
+        listCents: 184_000,
+        promo1Cents: 119_600,
+        promo1Text: '35%Dto',
+        promo2Cents: 92_000,
+        promo2Text: '2x1',
+      },
+    ]);
+  });
+
+  it('un código interno no se toma como universal', () => {
+    const [offer] = readCotoRecord(
+      record({ 'product.eanPrincipal': ['2800001916595'] }),
+    );
+    expect(offer).toMatchObject({ barcode: null, storeCode: '24676' });
+  });
+
+  it('sin precio no hay oferta', () => {
+    expect(readCotoRecord(record({ 'sku.activePrice': ['0.000000'] }))).toEqual(
+      [],
+    );
+  });
+});
+
+describe('productos durables', () => {
+  it.each([
+    [['Electro y tecnología', 'TV y soportes', 'Smart TV'], 'Televisor'],
+    [['Electro y Tecno', 'Limpieza Del Hogar', 'Aspiradoras'], 'Aspiradora'],
+    [['Hogar', 'Bazar', 'Cafeteras'], null],
+    [['Almacén', 'Arroz'], null],
+  ])('%j → %s', (path, category) => {
+    expect(findDurableCategory(path)).toBe(category);
+  });
+
+  it('elige la rama más específica del árbol', () => {
+    const leaf = (id: number, name: string) => ({ id, name, children: [] });
+    const tree = [
+      {
+        id: 1,
+        name: 'Celulares',
+        children: [leaf(2, 'Celulares libres'), leaf(3, 'Fundas')],
+      },
+      { id: 4, name: 'Lavado', children: [leaf(5, 'Lavarropas')] },
+    ];
+    expect(findDurableBranches(tree)).toEqual(['/1/2/', '/4/5/']);
+  });
+
+  it.each([
+    ['LAV.SMARTLIFE SL-WM26I065 6,5K', 'SLWM26I065'],
+    ['Lavarropas Lg Wt11wvtb 10.5 Blanco', 'WT11WVTB'],
+    ['Lavarropas 9kg 1400RPM Blanco Inverter', null],
+    ['Heladera 340LTS 220V', null],
+  ])('modelo de "%s"', (name, model) => {
+    expect(findModel(name)).toBe(model);
+  });
+
+  it('la sección dice si algo se consume o dura', () => {
+    expect(sectionKind('Almacén')).toBe('consumable');
+    expect(sectionKind('PEQUEÑOS ELECTRODOMESTICOS')).toBe('durable');
+  });
+});
+
+describe('traducción de categorías', () => {
+  const offer = (category: string, current: string | null) => ({
+    category,
+    current,
+    isOwnCategory: false,
+  });
+
+  it('usa la categoría donde ya está la mayoría', () => {
+    const result = translateCategories([
+      offer('Yerbas', 'Yerba mate'),
+      offer('Yerbas', 'Yerba mate'),
+      offer('Yerbas', 'Yerba mate'),
+      offer('Yerbas', 'Té'),
+      offer('Yerbas', null),
+    ]);
+    expect(result.get('Yerbas')).toBe('Yerba mate');
+  });
+
+  it('con pocos casos no traduce', () => {
+    const result = translateCategories([offer('Yerbas', 'Té')]);
+    expect(result.size).toBe(0);
+  });
+});

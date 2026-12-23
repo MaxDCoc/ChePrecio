@@ -1,0 +1,164 @@
+import { DataSource } from 'typeorm';
+import type { OnlineOffer } from '../src/importers/online/offer';
+import { saveOnlineStore } from '../src/importers/online/online-importer';
+import { createTestDatabase } from './test-database';
+
+const NALDO = { name: 'Naldo', chain: 'Naldo', url: 'https://naldo' };
+const FRAVEGA = { name: 'Frávega', chain: 'Frávega', url: 'https://fravega' };
+
+function offer(changes: Partial<OnlineOffer> = {}): OnlineOffer {
+  return {
+    barcode: '7796885340654',
+    storeCode: '10',
+    name: 'Lavarropas BGH 6 kg',
+    brand: 'BGH',
+    model: 'BWFE06W24AR',
+    category: 'Lavarropas',
+    kind: 'durable',
+    isOwnCategory: true,
+    imageUrl: 'https://foto',
+    url: 'https://link',
+    listCents: 1000,
+    promo1Cents: null,
+    promo1Text: null,
+    promo2Cents: null,
+    promo2Text: null,
+    ...changes,
+  };
+}
+
+describe('Importador de tiendas online', () => {
+  let db: DataSource;
+  let destroy: () => Promise<void>;
+  beforeEach(async () => ({ db, destroy } = await createTestDatabase()));
+  afterEach(() => destroy());
+
+  const products = () =>
+    db.query<Record<string, unknown>[]>(
+      `SELECT p.name, p.image_url, p.model, c.name AS category, c.kind
+       FROM products p LEFT JOIN categories c ON c.id = p.category_id
+       ORDER BY p.id`,
+    );
+  const prices = () =>
+    db.query<Record<string, unknown>[]>(
+      `SELECT h.name AS chain, s.is_online, r.list_cents::int AS cents, r.url,
+         r.valid_from::text AS "from", r.valid_to::text AS "to"
+       FROM prices r JOIN store_groups g ON g.id = r.group_id
+       JOIN stores s ON s.id = g.store_ids[1]
+       JOIN chains h ON h.id = s.chain_id
+       ORDER BY r.valid_to NULLS LAST, r.id`,
+    );
+
+  it('guarda producto, foto, categoría y precio con su link', async () => {
+    await saveOnlineStore(db, NALDO, [offer()], '2026-12-23');
+    expect(await products()).toEqual([
+      {
+        name: 'Lavarropas BGH 6 kg',
+        image_url: 'https://foto',
+        model: 'BWFE06W24AR',
+        category: 'Lavarropas',
+        kind: 'durable',
+      },
+    ]);
+    expect(await prices()).toEqual([
+      {
+        chain: 'Naldo',
+        is_online: true,
+        cents: 1000,
+        url: 'https://link',
+        from: '2026-12-23',
+        to: null,
+      },
+    ]);
+  });
+
+  it('une el mismo modelo aunque una tienda no dé el código', async () => {
+    await saveOnlineStore(db, NALDO, [offer()], '2026-12-23');
+    await saveOnlineStore(
+      db,
+      FRAVEGA,
+      [offer({ barcode: null, name: 'LAV.BGH BWFE06W24AR', brand: 'Bgh' })],
+      '2026-12-23',
+    );
+    expect(await products()).toHaveLength(1);
+    expect(await prices()).toHaveLength(2);
+  });
+
+  it('no une celulares por el modelo: cambia la memoria', async () => {
+    const phone = { category: 'Celular', model: 'SMA165M' };
+    await saveOnlineStore(db, NALDO, [offer(phone)], '2026-12-23');
+    await saveOnlineStore(
+      db,
+      FRAVEGA,
+      [offer({ ...phone, barcode: null })],
+      '2026-12-23',
+    );
+    expect(await products()).toHaveLength(2);
+  });
+
+  it('mejora el nombre que había mandado el SEPA', async () => {
+    await db.query(`INSERT INTO products (name) VALUES ('LAV BGH X6')`);
+    await db.query(
+      `INSERT INTO product_codes (code, product_id) VALUES ('7796885340654', 1)`,
+    );
+    await saveOnlineStore(db, NALDO, [offer()], '2026-12-23');
+    await saveOnlineStore(
+      db,
+      FRAVEGA,
+      [offer({ name: 'Otro nombre', imageUrl: 'https://otra' })],
+      '2026-12-23',
+    );
+    expect(await products()).toMatchObject([
+      { name: 'Lavarropas BGH 6 kg', image_url: 'https://foto' },
+    ]);
+  });
+
+  it('mejora las marcas en mayúsculas, menos las siglas', async () => {
+    await saveOnlineStore(
+      db,
+      NALDO,
+      [
+        offer({ brand: 'PHILIPS' }),
+        offer({ barcode: null, storeCode: '2', brand: 'BGH', model: null }),
+      ],
+      '2026-12-23',
+    );
+    await saveOnlineStore(
+      db,
+      FRAVEGA,
+      [
+        offer({ brand: 'Philips' }),
+        offer({ barcode: null, storeCode: '3', brand: 'Bgh', model: null }),
+      ],
+      '2026-12-23',
+    );
+    expect(await db.query('SELECT name FROM brands ORDER BY name')).toEqual([
+      { name: 'BGH' },
+      { name: 'Philips' },
+    ]);
+  });
+
+  it('si está publicado dos veces, vale el más barato', async () => {
+    await saveOnlineStore(
+      db,
+      NALDO,
+      [offer({ listCents: 1000 }), offer({ listCents: 900, storeCode: '11' })],
+      '2026-12-23',
+    );
+    expect(await prices()).toMatchObject([{ cents: 900 }]);
+  });
+
+  it('un cambio de precio queda en el historial', async () => {
+    await saveOnlineStore(db, NALDO, [offer()], '2026-12-23');
+    await saveOnlineStore(
+      db,
+      NALDO,
+      [offer({ listCents: 1200 })],
+      '2026-12-24',
+    );
+    expect(await prices()).toMatchObject([
+      { cents: 1000, to: '2026-12-23' },
+      { cents: 1200, from: '2026-12-24', to: null },
+    ]);
+  });
+});

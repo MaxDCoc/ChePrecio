@@ -75,6 +75,13 @@ describe('fila de precio', () => {
     });
   });
 
+  it('saca del texto de la promo el stock de cada sucursal', () => {
+    const text = 'Vigencia al 27/12/2026 hasta agotar Stock de 3 unidades.';
+    expect(parsePrice(row({ 13: '6600.00', 14: text }))).toMatchObject({
+      promo1Text: 'Vigencia al 27/12/2026 hasta agotar stock',
+    });
+  });
+
   it('ignora una promo en cero o que no baja el precio', () => {
     expect(parsePrice(row({ 13: '0.00', 14: 'x' }))).toMatchObject({
       promo1Cents: null,

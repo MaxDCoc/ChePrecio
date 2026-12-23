@@ -14,8 +14,9 @@ import { Source } from './source.entity';
 import { StoreGroup } from './store-group.entity';
 
 // Un precio de un producto en un grupo de sucursales.
-// valid_to vacío = vigente. Cuando cambia, el viejo se cierra y entra otro:
-// así queda el historial sin guardar todo de nuevo cada día.
+// valid_to vacío = vigente. El historial guarda solo las sucursales que
+// cambiaron: una sucursal tiene su precio vigente desde valid_from o desde
+// el día siguiente a su último precio cerrado, lo que sea más nuevo.
 @Entity('prices')
 @Index('prices_current', ['productId', 'groupId', 'sourceId'], {
   unique: true,
@@ -24,6 +25,7 @@ import { StoreGroup } from './store-group.entity';
 @Index('prices_history', ['productId', 'validFrom'], {
   where: 'valid_to IS NOT NULL',
 })
+@Index('prices_group', ['groupId'])
 @Check('prices_list_cents_check', `list_cents > 0`)
 @Check('prices_promo1_cents_check', `promo1_cents > 0`)
 @Check('prices_promo2_cents_check', `promo2_cents > 0`)

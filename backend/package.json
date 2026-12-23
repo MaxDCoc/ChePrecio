@@ -22,7 +22,10 @@
     "migration:generate": "typeorm-ts-node-commonjs -d data-source.ts migration:generate src/migrations/$npm_config_name",
     "migration:run": "typeorm-ts-node-commonjs -d data-source.ts migration:run",
     "migration:revert": "typeorm-ts-node-commonjs -d data-source.ts migration:revert",
-    "import:sepa": "ts-node src/importers/sepa/run.ts"
+    "import:sepa": "ts-node src/importers/sepa/run.ts",
+    "import:lifespan": "ts-node src/importers/lifespan/run.ts",
+    "import:modo": "ts-node src/importers/modo/run.ts",
+    "import:online": "ts-node src/importers/online/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.106.0",
@@ -36,6 +39,7 @@
     "@supabase/supabase-js": "^2.108.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "csv-parse": "^7.0.3",
     "joi": "^18.2.1",
     "jwks-rsa": "^4.1.0",
     "multer": "^2.2.0",

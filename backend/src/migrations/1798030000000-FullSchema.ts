@@ -226,6 +226,9 @@ export class FullSchema1798030000000 implements MigrationInterface {
       CREATE INDEX prices_history
         ON prices (product_id, valid_from) WHERE valid_to IS NOT NULL`);
 
+    // Para limpiar los grupos que ningún precio usa
+    await queryRunner.query(`CREATE INDEX prices_group ON prices (group_id)`);
+
     // ── Medios de pago ────────────────────────────────────
     await queryRunner.query(`
       CREATE TABLE payment_methods (

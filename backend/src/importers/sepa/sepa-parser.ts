@@ -120,12 +120,19 @@ export function parsePrice(line: string): SepaPrice | 'skip' | null {
   };
 }
 
+// Cooperativa Obrera informa cuántas unidades le quedan a cada sucursal.
+// Cambia todos los días aunque el precio sea el mismo.
+const STOCK_LEFT = /\s+hasta agotar stock de \d+ unidades\.?/i;
+
 // Una promo que no baja el precio no es una promo
 function parsePromo(price: string, text: string, listCents: number) {
   if (price === '') return null;
   const cents = toCents(price);
   return cents !== null && cents < listCents
-    ? { cents, text: textOrNull(text) }
+    ? {
+        cents,
+        text: textOrNull(text.replace(STOCK_LEFT, ' hasta agotar stock')),
+      }
     : null;
 }
 

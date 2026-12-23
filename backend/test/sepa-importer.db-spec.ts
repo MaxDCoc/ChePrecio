@@ -187,6 +187,56 @@ describe('Importador del SEPA', () => {
     ]);
   });
 
+  it('si cambia una sucursal, las demás conservan su fila', async () => {
+    const day = (updated: string, prices: string[]) => [
+      { ...chain(updated, prices), comercio: 60 },
+    ];
+    const code = '7791120100819';
+    await run(
+      '2026-12-22',
+      day('2026-12-22', [
+        price('1|1', code, '1000.00'),
+        price('1|2', code, '2000.00'),
+        price('3|5', code, '1000.00'),
+      ]),
+    );
+    // Las dos sucursales intercambian sus precios
+    await run(
+      '2026-12-23',
+      day('2026-12-23', [
+        price('1|1', code, '2000.00'),
+        price('1|2', code, '1000.00'),
+        price('3|5', code, '1000.00'),
+      ]),
+    );
+    expect(
+      await rows(
+        `SELECT s.sepa_sucursal AS store, pr.list_cents::int AS list,
+                pr.valid_from::text AS "from", pr.valid_to::text AS "to"
+         FROM prices pr JOIN store_groups g ON g.id = pr.group_id
+         JOIN stores s ON s.id = ANY (g.store_ids)
+         JOIN product_codes c ON c.product_id = pr.product_id
+         WHERE c.code = '${code}'
+         ORDER BY s.sepa_sucursal, pr.valid_to NULLS LAST`,
+      ),
+    ).toEqual([
+      { store: 1, list: 100000, from: '2026-12-22', to: '2026-12-22' },
+      { store: 1, list: 200000, from: '2026-12-22', to: null },
+      { store: 2, list: 200000, from: '2026-12-22', to: '2026-12-22' },
+      { store: 2, list: 100000, from: '2026-12-22', to: null },
+      { store: 5, list: 100000, from: '2026-12-22', to: null },
+    ]);
+  });
+
+  it('no deja grupos de sucursales sin usar', async () => {
+    expect(
+      await rows(
+        `SELECT id FROM store_groups g
+         WHERE NOT EXISTS (SELECT 1 FROM prices p WHERE p.group_id = g.id)`,
+      ),
+    ).toEqual([]);
+  });
+
   it('no pisa precios nuevos con un archivo anterior', async () => {
     const [result] = await run('2026-12-22', [chain('2026-12-22', [])]);
     expect(result.status).toBe('skipped');
@@ -217,6 +267,21 @@ describe('Importador del SEPA', () => {
       `SELECT count(*)::int AS n FROM import_runs WHERE status = 'failed' AND error IS NOT NULL`,
     );
     expect(n).toBe(2);
+  });
+
+  it('ignora una bandera que ya no tiene locales', async () => {
+    const results = await run('2026-12-24', [
+      {
+        ...chain('2026-12-24', DAY_ONE),
+        comercio: 52,
+        banderas: [
+          [1, 'Uno'],
+          [2, 'Cerrada'],
+          [3, 'Tres'],
+        ],
+      },
+    ]);
+    expect(results.map((r) => r.chain)).toEqual(['Uno', 'Tres']);
   });
 
   it('un archivo sin precios no borra los que ya estaban', async () => {
