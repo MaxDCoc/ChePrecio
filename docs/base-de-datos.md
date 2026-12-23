@@ -16,6 +16,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `promotions` | Promos de medios de pago. `promotion_chains` y `promotion_payment_methods` dicen dónde y con qué |
 | `payment_methods` | Bancos, tarjetas y billeteras |
 | `lifespans` | Años de vida útil por categoría y, a veces, por marca |
+| `durability_scores` | Puntaje oficial de durabilidad de Francia, de 0 a 10, por modelo de televisor y lavarropas |
 | `failures` | Cuántos aparatos rotos llegaron a un taller y cuántos se pudieron arreglar, por categoría y marca |
 | `sources`, `import_runs` | De dónde salió cada dato y cómo terminó cada carga |
 | `users`, `user_payment_methods`, `scans`, `owned_items`, `item_checks` | Lo que carga la gente en la app. Empiezan vacías |
@@ -26,11 +27,12 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 - `offer_cents` y `offer_text`: ofertas con condición ("2do al 50%", "Llevando 3"). Hay que mostrarlas con su texto, no como el precio.
 - `list_cents`: el precio de lista, para mostrar tachado.
 
-### Tres reglas para no mostrar disparates
+### Cuatro reglas para no mostrar disparates
 
 - De una sucursal hay que mostrar la dirección. El nombre que manda el SEPA es interno y confunde: "454 - PARQUE CHACABUCO" queda en Sarmiento 814, en el centro. Para saber dónde está, valen `lat` y `lng`: la provincia de algunas sucursales viene mal.
 - Las tiendas a veces publican precios mal cargados. Las consultas de abajo ignoran los que están a menos del 25% de lo normal para ese producto.
 - La vida útil es un promedio de la categoría, salvo que `is_brand_data` diga que es de la marca. Hay que aclararlo en pantalla, con la fuente.
+- `durability_score` es un puntaje de 0 a 10, no años. Es el promedio de los modelos que esa marca vende en Francia, que no siempre son los de acá. Tampoco se comparan televisores con lavarropas: cada producto se puntúa con sus propias reglas.
 
 ## Consultas
 
@@ -156,17 +158,24 @@ WITH best AS (
   FROM lifespans l JOIN sources s ON s.id = l.source_id
   WHERE l.category_id = $1 AND l.brand_id IS NOT NULL
   GROUP BY brand_id
+), scores AS (
+  SELECT brand_id, round(avg(score), 1) AS score
+  FROM durability_scores
+  WHERE category_id = $1
+  GROUP BY brand_id
 )
 SELECT p.id, p.name, b.name AS brand, best.cents,
   round(COALESCE(bb.years, t.years), 1) AS years,
   bb.years IS NOT NULL AS is_brand_data,
   COALESCE(bb.sources, t.sources) AS sources,
-  round(best.cents / COALESCE(bb.years, t.years)) AS cents_per_year
+  round(best.cents / COALESCE(bb.years, t.years)) AS cents_per_year,
+  sc.score AS durability_score
 FROM best
 JOIN products p ON p.id = best.product_id
 LEFT JOIN brands b ON b.id = p.brand_id
 CROSS JOIN typical t
 LEFT JOIN by_brand bb ON bb.brand_id = p.brand_id
+LEFT JOIN scores sc ON sc.brand_id = p.brand_id
 ORDER BY cents_per_year
 LIMIT 50
 ```
@@ -209,23 +218,23 @@ LIMIT 10
 
 ## Cómo se mantiene al día
 
-Todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos que ya estaban quedan como estaban.
+Casi todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos que ya estaban quedan como estaban.
 
 | Pipeline | Cuándo | Qué hace |
 | --- | --- | --- |
 | [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online y Cuenta DNI |
-| [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y anota en un issue los estudios nuevos que encuentra |
+| [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y de puntajes de durabilidad, y anota en un issue los estudios nuevos que encuentra |
 | [Monitor de la base](../.github/workflows/base-de-datos.yml) | Cuatro veces por día | Evita que Supabase la pause. Avisa si no responde, si se está llenando o si una fuente dejó de actualizarse |
 | Copia de la base | Todas las noches | Corre en un repositorio privado, porque las copias tienen datos de usuarios |
 
-**Frávega y MODO no aceptan pedidos desde los servidores de GitHub.** Se cargan desde una computadora:
+**Frávega y MODO no aceptan pedidos desde los servidores de GitHub.** Se cargan desde una computadora, con una tarea programada de Windows que corre todos los días a las 13. Si a esa hora está apagada, corre al prenderla. Son estos dos comandos:
 
 ```bash
 npm run import:online -- --solo "Frávega"
 npm run import:modo
 ```
 
-Los estudios de vida útil no se cargan solos: hay que leerlos para saber si el dato sirve y de qué país es.
+Los estudios de vida útil no se cargan solos: hay que leerlos para saber si el dato sirve y de qué país es. Los que ya se miraron están en `REVIEWED`, en `new-studies.ts`, para que no se avisen de nuevo.
 
 El plan gratis de Supabase deja bajar 5 GB por mes. Por eso los precios se comparan adentro de la base y solo se trae lo que cambió.
 
@@ -237,7 +246,7 @@ Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican
 | --- | --- | --- |
 | `npm run migration:run` | Crea las tablas | |
 | `npm run import:sepa` | Precios por sucursal, el último día publicado | [SEPA](https://datos.produccion.gob.ar/dataset/sepa-precios) |
-| `npm run import:lifespan` | Vida útil y arreglos | PROMPT, ONU, HOP, Open Repair |
+| `npm run import:lifespan` | Vida útil y arreglos | PROMPT, ONU, HOP, encuesta de Perú, índice de durabilidad de Francia, Open Repair |
 | `npm run import:online` | Tiendas online: precio, foto y categoría | 12 tiendas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |
