@@ -35,9 +35,12 @@ export interface PriceChanges {
 // Compara los precios vigentes de una cadena con los nuevos.
 // Si cambia una sola sucursal, el historial guarda solo esa sucursal y no
 // el grupo entero: si no, el 90% del historial serían filas repetidas.
+// En unchanged van los precios nuevos que ya se sabe que están iguales, y
+// entonces current no los trae.
 export function diffPrices(
   current: CurrentPrice[],
   incoming: StorePrice[],
+  unchanged: Set<StorePrice> = new Set(),
 ): PriceChanges {
   const changes: PriceChanges = {
     close: [],
@@ -45,7 +48,11 @@ export function diffPrices(
     history: [],
     add: [],
   };
-  const pending = new Map(incoming.map((price) => [priceKey(price), price]));
+  const pending = new Map(
+    incoming
+      .filter((price) => !unchanged.has(price))
+      .map((price) => [priceKey(price), price]),
+  );
   const nowSold = new Map<string, StorePrice[]>();
   for (const price of incoming) {
     const prices = nowSold.get(price.productId);

@@ -18,8 +18,13 @@ export async function replaceChainPrices(
 ): Promise<void> {
   const { sourceId, chainId, date, prices } = options;
   const lastSeen = options.previousDate ?? date;
-  const current = await findCurrentPrices(db, sourceId, chainId);
-  const { close, regroup, history, add } = diffPrices(current, prices);
+  const unchanged = await findUnchanged(db, sourceId, prices);
+  const current = await findChangedPrices(db, sourceId, chainId);
+  const { close, regroup, history, add } = diffPrices(
+    current,
+    prices,
+    unchanged,
+  );
 
   const closing = [...close, ...regroup.map((row) => row.id)];
   await db.query(
@@ -78,6 +83,12 @@ export async function removeUnusedGroups(db: Database): Promise<void> {
   );
 }
 
+const listOf = (storeIds: number[]) =>
+  [...storeIds].sort((a, b) => a - b).join(',');
+
+const fingerprintOf = (storeIds: number[]) =>
+  createHash('md5').update(listOf(storeIds)).digest('hex');
+
 // Id del grupo de cada lista de sucursales. La misma lista se guarda una vez.
 export async function saveStoreGroups(
   db: Database,
@@ -85,9 +96,8 @@ export async function saveStoreGroups(
 ): Promise<number[]> {
   const byFingerprint = new Map<string, string>();
   const fingerprints = rows.map(({ storeIds }) => {
-    const list = [...storeIds].sort((a, b) => a - b).join(',');
-    const fingerprint = createHash('md5').update(list).digest('hex');
-    byFingerprint.set(fingerprint, `{${list}}`);
+    const fingerprint = fingerprintOf(storeIds);
+    byFingerprint.set(fingerprint, `{${listOf(storeIds)}}`);
     return fingerprint;
   });
   await sendRows(
@@ -109,10 +119,71 @@ export async function saveStoreGroups(
   return fingerprints.map((fingerprint) => ids.get(fingerprint) as number);
 }
 
+// La comparación se hace en la base y se trae solo lo distinto. Bajar todos
+// los días los 970.000 precios vigentes se comería los 5 GB de descarga por
+// mes del plan gratis de Supabase; subir datos no se cuenta.
+// Devuelve los precios nuevos que ya estaban, iguales y en las mismas
+// sucursales, y deja anotado en incoming_prices cuál es cada uno.
+async function findUnchanged(
+  db: Database,
+  sourceId: number,
+  prices: StorePrice[],
+): Promise<Set<StorePrice>> {
+  await db.query(
+    `CREATE TEMP TABLE incoming_prices (
+       position int, product_id bigint, group_id int, list_cents bigint,
+       promo1_cents bigint, promo1_text text, promo2_cents bigint,
+       promo2_text text, price_id bigint
+     ) ON COMMIT DROP`,
+  );
+  await sendRows(
+    db,
+    prices.map((price, position) => ({ price, position })),
+    `INSERT INTO incoming_prices
+     SELECT n.position, n.product_id, g.id, n.list_cents, n.promo1_cents,
+       n.promo1_text, n.promo2_cents, n.promo2_text
+     FROM unnest($1::int[], $2::bigint[], $3::uuid[], $4::bigint[],
+         $5::bigint[], $6::text[], $7::bigint[], $8::text[])
+       AS n (position, product_id, fingerprint, list_cents, promo1_cents,
+         promo1_text, promo2_cents, promo2_text)
+     LEFT JOIN store_groups g ON g.fingerprint = n.fingerprint`,
+    ({ price, position }) => [
+      position,
+      price.productId,
+      fingerprintOf(price.storeIds),
+      price.listCents,
+      price.promo1Cents,
+      price.promo1Text,
+      price.promo2Cents,
+      price.promo2Text,
+    ],
+  );
+  await db.query('ANALYZE incoming_prices');
+  await db.query(
+    `UPDATE incoming_prices n SET price_id = p.id
+     FROM prices p
+     WHERE p.source_id = $1 AND p.valid_to IS NULL
+       AND p.product_id = n.product_id AND p.group_id = n.group_id
+       AND p.list_cents = n.list_cents
+       AND p.promo1_cents IS NOT DISTINCT FROM n.promo1_cents
+       AND p.promo1_text IS NOT DISTINCT FROM n.promo1_text
+       AND p.promo2_cents IS NOT DISTINCT FROM n.promo2_cents
+       AND p.promo2_text IS NOT DISTINCT FROM n.promo2_text`,
+    [sourceId],
+  );
+  const changed = await select<{ position: number }>(
+    db,
+    'SELECT position FROM incoming_prices WHERE price_id IS NULL',
+  );
+  const unchanged = new Set(prices);
+  for (const { position } of changed) unchanged.delete(prices[position]);
+  return unchanged;
+}
+
 interface PriceRow {
   id: string;
   product_id: string;
-  group_id: number;
+  store_ids: number[];
   list_cents: string;
   promo1_cents: string | null;
   promo1_text: string | null;
@@ -122,33 +193,32 @@ interface PriceRow {
   valid_from: string;
 }
 
-async function findCurrentPrices(
+// Los precios vigentes de la cadena que no están iguales en incoming_prices
+async function findChangedPrices(
   db: Database,
   sourceId: number,
   chainId: number,
 ): Promise<CurrentPrice[]> {
   // Un grupo siempre es de una sola cadena: alcanza con mirar la primera
-  const groups = await select<{ id: number; store_ids: number[] }>(
-    db,
-    `SELECT g.id, g.store_ids FROM store_groups g
-     JOIN stores s ON s.id = g.store_ids[1] WHERE s.chain_id = $1`,
-    [chainId],
-  );
-  const storesOf = new Map(groups.map((row) => [row.id, row.store_ids]));
   const rows = await select<PriceRow>(
     db,
-    `SELECT id, product_id, group_id, list_cents, promo1_cents, promo1_text,
-       promo2_cents, promo2_text, url, valid_from::text AS valid_from
-     FROM prices
-     WHERE source_id = $1 AND valid_to IS NULL AND group_id = ANY ($2::int[])`,
-    [sourceId, [...storesOf.keys()]],
+    `SELECT p.id, p.product_id, g.store_ids, p.list_cents, p.promo1_cents,
+       p.promo1_text, p.promo2_cents, p.promo2_text, p.url,
+       p.valid_from::text AS valid_from
+     FROM prices p
+     JOIN store_groups g ON g.id = p.group_id
+     JOIN stores s ON s.id = g.store_ids[1]
+     WHERE p.source_id = $1 AND p.valid_to IS NULL AND s.chain_id = $2
+       AND NOT EXISTS (
+         SELECT 1 FROM incoming_prices n WHERE n.price_id = p.id)`,
+    [sourceId, chainId],
   );
   const toNumber = (cents: string | null) =>
     cents === null ? null : Number(cents);
   return rows.map((row) => ({
     id: row.id,
     productId: row.product_id,
-    storeIds: storesOf.get(row.group_id) as number[],
+    storeIds: row.store_ids,
     validFrom: row.valid_from,
     listCents: Number(row.list_cents),
     promo1Cents: toNumber(row.promo1_cents),
