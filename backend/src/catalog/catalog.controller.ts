@@ -52,8 +52,8 @@ export class CatalogController {
   // Los precios de hoy de una lista: los favoritos, lo que se miró
   @Get('products/list')
   @Header(...CACHE)
-  findList(@Query() { ids }: ProductListDto) {
-    return this.catalog.findProducts(ids.split(','));
+  findList(@Query() options: ProductListDto) {
+    return this.catalog.findProducts(options);
   }
 
   @Get('products/:id')

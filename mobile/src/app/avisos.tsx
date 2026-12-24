@@ -1,19 +1,21 @@
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { AlertsSwitch } from '@/components/AlertsSwitch';
+import { FavoriteRow } from '@/components/FavoriteRow';
 import { Message } from '@/components/Message';
 import { Page } from '@/components/Page';
-import { ProductRow } from '@/components/ProductRow';
+import { PlaceLine } from '@/components/PlaceLine';
 import { SkeletonRows } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
 import { markAlertsSeen, useAlerts } from '@/hooks/useAlerts';
-import { useFavorites } from '@/hooks/useFavorites';
-import { formatMoney } from '@/lib/format';
-import { fonts, space } from '@/theme';
+import { space } from '@/theme';
 
 export default function AlertsScreen() {
-  const favorites = useFavorites();
-  const { drops, unseen, isLoading } = useAlerts();
+  const { rows, drops, unseen, isLoading } = useAlerts();
+  const alerts = rows
+    .filter(({ change }) => change?.isAlert)
+    .sort((a, b) => (b.change?.percent ?? 0) - (a.change?.percent ?? 0));
 
   // Al verlos, se apaga el globito de la campana
   useEffect(() => {
@@ -22,31 +24,29 @@ export default function AlertsScreen() {
 
   return (
     <Page isNarrow title="Avisos de precio">
+      <View style={styles.top}>
+        <PlaceLine />
+        <AlertsSwitch />
+      </View>
       {isLoading ? (
         <SkeletonRows />
       ) : drops.length > 0 ? (
         <View style={styles.list}>
-          <Text color="soft">Bajaron desde que los guardaste:</Text>
-          {drops.map((drop) => (
-            <ProductRow
-              key={drop.id}
-              product={drop}
-              detail={
-                <Text variant="small" color="good" style={styles.drop}>
-                  Bajó {drop.percent}%: salía {formatMoney(drop.wasCents)}
-                </Text>
-              }
-            />
+          <Text color="soft">
+            De los que guardaste, estos salen menos que antes:
+          </Text>
+          {alerts.map((row) => (
+            <FavoriteRow key={row.favorite.id} {...row} />
           ))}
         </View>
-      ) : favorites.length > 0 ? (
+      ) : rows.length > 0 ? (
         <Message
           icon="bell-check-outline"
           title="Ninguno bajó todavía"
           detail={
-            favorites.length === 1
+            rows.length === 1
               ? 'Seguimos el precio del producto que guardaste. Cuando baje, aparece acá.'
-              : `Seguimos el precio de los ${favorites.length} que guardaste. Cuando baje alguno, aparece acá.`
+              : `Seguimos el precio de los ${rows.length} que guardaste. Cuando baje alguno, aparece acá.`
           }
           action={{
             label: 'Ver mis favoritos',
@@ -70,5 +70,5 @@ export default function AlertsScreen() {
 
 const styles = StyleSheet.create({
   list: { padding: space.l, paddingTop: space.s, gap: space.s + 2 },
-  drop: { fontFamily: fonts.textBold },
+  top: { paddingHorizontal: space.l, gap: space.s },
 });

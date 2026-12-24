@@ -177,10 +177,28 @@ export const PRODUCT_OFFERS = `
   )
   SELECT * FROM offers ORDER BY cents, km NULLS LAST, chain LIMIT 60`;
 
-// $1: productos
-export const PRODUCTS_BY_ID = `${PRODUCT_RESULT}
-    WHERE p.id = ANY ($1::bigint[])
-    ORDER BY array_position($1::bigint[], p.id)`;
+// $1: productos. "here" es dónde sale menos cerca y online, o vacío si ahí no
+// lo vende nadie: contra ese precio se avisa cuando baja.
+export const PRODUCTS_BY_ID = `
+  WITH nearby AS MATERIALIZED (${NEARBY_STORES}), best AS (
+    SELECT DISTINCT ON (r.product_id) r.product_id, r.final_cents,
+      h.name AS chain, n.is_online, n.km
+    FROM current_prices r
+    JOIN product_summaries s ON s.product_id = r.product_id
+    JOIN store_groups g ON g.id = r.group_id
+    CROSS JOIN unnest(g.store_ids) AS store (id)
+    JOIN nearby n ON n.id = store.id
+    JOIN chains h ON h.id = n.chain_id
+    WHERE r.product_id = ANY ($1::bigint[])
+      AND (n.is_online OR n.km <= $4::float8) AND ${LOOKS_RIGHT}
+    ORDER BY r.product_id, r.final_cents, n.km NULLS LAST, n.chain_id
+  )
+  SELECT f.*, CASE WHEN h.product_id IS NOT NULL THEN json_build_object(
+      'cents', h.final_cents, 'chain', h.chain, 'isOnline', h.is_online,
+      'km', round(h.km::numeric, 1)) END AS here
+  FROM (${PRODUCT_RESULT} WHERE p.id = ANY ($1::bigint[])) f
+  LEFT JOIN best h ON h.product_id = f.id
+  ORDER BY array_position($1::bigint[], f.id)`;
 
 // Una lista entera en cada cadena. $1: productos; $5: cuántos de cada uno.
 // De cada cadena sale la sucursal que tiene más cosas y, a igual cantidad, la

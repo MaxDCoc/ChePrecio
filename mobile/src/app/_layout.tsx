@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { setOnRecovery, startAccount } from '@/account';
+import { startAlerts } from '@/alerts/phone';
 import { queryClient } from '@/api/queries';
 import { Splash } from '@/components/Splash';
 import { refreshPlace } from '@/hooks/usePlace';
@@ -45,6 +46,7 @@ export default function RootLayout() {
 
   useEffect(() => void refreshPlace(), []);
   useEffect(startAccount, []);
+  useEffect(() => (isReady ? startAlerts() : undefined), [isReady]);
   useEffect(() => {
     setOnRecovery(() => router.replace('/clave'));
   }, []);

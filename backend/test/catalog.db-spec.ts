@@ -344,6 +344,19 @@ describe('Catálogo', () => {
       await get('/api/products/list?ids=hola', 400);
     });
 
+    it('cada uno con el lugar donde sale menos cerca', async () => {
+      const path = '/api/products/list?ids=1,5';
+      expect(await get<Row[]>(`${path}&${HERE}`)).toMatchObject([
+        { id: '1', here: { cents: 200000, chain: 'Vea', km: 0.1 } },
+        { id: '5', here: { cents: 350000, chain: 'Vea', isOnline: false } },
+      ]);
+      // Sin ubicación cuentan solo las tiendas online
+      expect(await get<Row[]>(path)).toMatchObject([
+        { here: { cents: 210000, chain: 'Coto', isOnline: true, km: null } },
+        { here: null },
+      ]);
+    });
+
     it('lo que sale entera en cada cadena, primero donde está todo', async () => {
       const path = `/api/basket?items=1:2,2:1,5:1&${HERE}`;
       expect(await get<Row[]>(path)).toMatchObject([

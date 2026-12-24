@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { offerAlerts } from '@/alerts/phone';
 import type { ProductResult } from '@/api/types';
 import { addToBasket, useQuantity } from '@/hooks/useBasket';
 import { toggleFavorite, useIsFavorite } from '@/hooks/useFavorites';
@@ -26,8 +27,12 @@ export function ProductActions({ product }: { product: ProductResult }) {
         depth={0.88}
         style={styles.heart}
         onPress={() => {
-          if (toggleFavorite(product)) success();
-          else stamp();
+          if (toggleFavorite(product)) {
+            success();
+            void offerAlerts().catch(() => {});
+          } else {
+            stamp();
+          }
         }}
       >
         <Icon

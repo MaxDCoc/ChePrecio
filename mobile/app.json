@@ -56,7 +56,14 @@
         }
       ],
       "expo-secure-store",
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#74ACDF"
+        }
+      ]
     ],
     "scheme": "cheprecio"
   }

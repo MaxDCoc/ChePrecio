@@ -40,7 +40,7 @@ export const queryClient = new QueryClient({
 
 // Tres decimales son unos 100 metros: alcanza para saber qué queda cerca y no
 // le cuenta a nadie dónde vive cada uno
-const near = (place: Place) => ({
+export const near = (place: Place) => ({
   lat: place.point && Number(place.point.lat.toFixed(3)),
   lng: place.point && Number(place.point.lng.toFixed(3)),
   km: place.km,
@@ -172,16 +172,6 @@ export const basketQuery = (items: string, place: Place) =>
     queryFn: ({ signal }) =>
       get<BasketShop[]>('/basket', { items, ...near(place) }, signal),
     enabled: items !== '',
-    placeholderData: keepPreviousData,
-  });
-
-// El precio de hoy de varios productos a la vez
-export const listQuery = (ids: string[]) =>
-  queryOptions({
-    queryKey: ['list', ids],
-    queryFn: ({ signal }) =>
-      get<ProductResult[]>('/products/list', { ids: ids.join(',') }, signal),
-    enabled: ids.length > 0,
     placeholderData: keepPreviousData,
   });
 

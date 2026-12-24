@@ -1,15 +1,16 @@
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 import { usePlace } from '@/hooks/usePlace';
-import { fonts, space, TOUCH } from '@/theme';
+import { fonts, space, TOUCH, useIsWide } from '@/theme';
 import { Icon } from './Icon';
 import { Press } from './Press';
 import { Text } from './Text';
 
 // Desde dónde se están mirando los precios. Tocarlo abre la pantalla para
-// cambiarlo.
+// cambiarlo. En la compu ya está arriba, en todas las pantallas.
 export function PlaceLine() {
   const { point, km } = usePlace();
+  if (useIsWide()) return null;
   return (
     <Press
       accessibilityHint="Cambia dónde se buscan sucursales"

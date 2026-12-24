@@ -2,7 +2,6 @@ import type { ProductResult } from '@/api/types';
 import { createStored } from './useStored';
 
 export interface Favorite extends ProductResult {
-  // "cents" es lo que salía al guardarlo: contra eso se ve si bajó
   savedAt: string;
   // El precio al que quiere que le avisen. Vacío: apenas baje.
   targetCents?: number | null;
@@ -13,6 +12,13 @@ const MAX = 60;
 export const favoritesStore = createStored<Favorite[]>('favorites', []);
 
 export const useFavorites = favoritesStore.useStored;
+export const setTarget = (id: string, targetCents: number | null) =>
+  favoritesStore.set(
+    favoritesStore
+      .get()
+      .map((one) => (one.id === id ? { ...one, targetCents } : one)),
+  );
+
 export const useIsFavorite = (id: string) =>
   favoritesStore.useStored().some((favorite) => favorite.id === id);
 

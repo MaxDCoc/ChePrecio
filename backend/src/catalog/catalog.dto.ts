@@ -162,7 +162,7 @@ export class AdvancedSearchDto extends SearchOptionsDto {
   page: number = 1;
 }
 
-export class ProductListDto {
+export class ProductListDto extends PlaceDto {
   // "12,34"
   @Matches(/^\d{1,18}(,\d{1,18}){0,59}$/)
   ids: string;

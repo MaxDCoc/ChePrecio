@@ -35,6 +35,17 @@ export interface ProductResult {
   cents: number;
 }
 
+// Un producto guardado, con el lugar donde sale menos cerca y online. Vacío si
+// ahí no lo vende nadie.
+export interface ListedProduct extends ProductResult {
+  here: {
+    cents: number;
+    chain: string;
+    isOnline: boolean;
+    km: number | null;
+  } | null;
+}
+
 // Cómo se ordena una búsqueda
 export type SearchSort =
   | 'relevant'

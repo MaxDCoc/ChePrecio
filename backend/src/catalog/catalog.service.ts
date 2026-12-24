@@ -10,6 +10,7 @@ import {
   type ComparisonDto,
   type DealsDto,
   type PlaceDto,
+  type ProductListDto,
   type SearchOptionsDto,
 } from './catalog.dto';
 import * as queries from './catalog.queries';
@@ -22,6 +23,7 @@ import type {
   Comparison,
   Deal,
   IssuerPromotions,
+  ListedProduct,
   Offer,
   PaymentOptions,
   ProductDetail,
@@ -187,8 +189,11 @@ export class CatalogService {
     return { offers, promotions: removeRepeated(promotions) };
   }
 
-  findProducts(ids: string[]): Promise<ProductResult[]> {
-    return this.db.query<ProductResult[]>(queries.PRODUCTS_BY_ID, [ids]);
+  findProducts({ ids, ...place }: ProductListDto): Promise<ListedProduct[]> {
+    return this.db.query<ListedProduct[]>(queries.PRODUCTS_BY_ID, [
+      ids.split(','),
+      ...toParams(place),
+    ]);
   }
 
   async findBasket({ items, ...place }: BasketDto): Promise<BasketShop[]> {

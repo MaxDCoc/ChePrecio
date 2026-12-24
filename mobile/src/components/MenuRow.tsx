@@ -14,6 +14,8 @@ interface Props {
   // Lo que va a la derecha, en vez de la flecha
   end?: ReactNode;
   isFirst?: boolean;
+  // Se prende y se apaga, en vez de llevar a otra pantalla
+  isOn?: boolean;
   onPress: () => void;
 }
 
@@ -25,12 +27,14 @@ export function MenuRow({
   picture,
   end,
   isFirst,
+  isOn,
   onPress,
 }: Props) {
   const colors = useColors();
   return (
     <Press
-      accessibilityRole="link"
+      accessibilityRole={isOn === undefined ? 'link' : 'switch'}
+      aria-checked={isOn}
       depth={0.985}
       style={[
         styles.row,
