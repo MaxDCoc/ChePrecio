@@ -11,7 +11,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `brands`, `categories` | Marcas y categorías. `categories.kind` dice si se consume (`consumable`) o dura (`durable`) |
 | `chains`, `stores` | Cadenas y sucursales con su ubicación. Las tiendas online tienen `is_online`; las que entregan en una sola zona, también el centro y `delivery_km` |
 | `store_groups` | Sucursales de una cadena que tienen el mismo precio en un producto. Evita guardar lo mismo miles de veces |
-| `prices` | El precio de un producto en un grupo de sucursales. Vigente si `valid_to` está vacío; si no, es historial (20 días) |
+| `prices` | El precio de un producto en un grupo de sucursales. Vigente si `valid_to` está vacío; si no, es historial (3 días). El índice `prices_current` trae el precio adentro, para que buscar no lea toda la tabla |
 | `current_prices` | Vista con los precios vigentes, lista para usar (ver abajo) |
 | `product_summaries` | En cuántos lugares se vende cada producto, desde qué precio y cuál es el normal. Se calcula al final de cada carga, para que buscar sea instantáneo |
 | `deals` | Lo que está rebajado de verdad en cada grupo de sucursales. Se calcula al final de cada carga, para el inicio de la app |

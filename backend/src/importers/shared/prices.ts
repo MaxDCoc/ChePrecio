@@ -74,11 +74,11 @@ export async function addPrices(
   );
 }
 
-// Cada día cambian unos 35.000 precios (6 MB). Con tres semanas de historial la
-// base entra en los 500 MB del plan gratis de Supabase.
-const HISTORY_DAYS = 20;
+// Cada día cambian unos 35.000 precios (6 MB) y ninguna pantalla muestra los
+// viejos. Con más días, la base se pasa de los 500 MB gratis de Supabase.
+const HISTORY_DAYS = 3;
 
-// Borra los precios que dejaron de valer hace más de tres semanas
+// Borra los precios que dejaron de valer hace más de tres días
 export async function removeOldHistory(
   db: Database,
   today: string,

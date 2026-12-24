@@ -284,6 +284,16 @@ describe('Importador del SEPA', () => {
     expect(results.map((r) => r.chain)).toEqual(['Uno', 'Tres']);
   });
 
+  // Sin esto, el índice tiene que confirmar cada precio en la tabla
+  it('deja los precios listos para buscar rápido', async () => {
+    const [table] = await rows<{ pages: number; ready: number }>(
+      `SELECT relpages AS pages, relallvisible AS ready
+       FROM pg_class WHERE oid = 'prices'::regclass`,
+    );
+    expect(table.pages).toBeGreaterThan(0);
+    expect(table.ready).toBe(table.pages);
+  });
+
   it('un archivo sin precios no borra los que ya estaban', async () => {
     const results = await run('2026-12-25', [chain('2026-12-25', [])]);
     expect(results.map((r) => r.status)).toEqual(['failed', 'failed']);
@@ -293,7 +303,7 @@ describe('Importador del SEPA', () => {
     expect(n).toBeGreaterThan(0);
   });
 
-  it('guarda veinte días de historial', async () => {
+  it('guarda tres días de historial', async () => {
     const closed = () =>
       rows<{ until: string }>(
         `SELECT DISTINCT valid_to::text AS until FROM prices
@@ -302,12 +312,12 @@ describe('Importador del SEPA', () => {
     await db.query(
       `INSERT INTO prices (product_id, group_id, source_id, list_cents, valid_from, valid_to)
        SELECT product_id, group_id, source_id, 1, '2026-01-01', day::date
-       FROM (SELECT * FROM prices LIMIT 1) p, unnest('{2026-12-05,2026-12-06}'::text[]) AS day`,
+       FROM (SELECT * FROM prices LIMIT 1) p, unnest('{2026-12-22,2026-12-23}'::text[]) AS day`,
     );
     await run('2026-12-26', [chain('2026-12-26', DAY_ONE)]);
     const dates = (await closed()).map((row) => row.until);
-    expect(dates).toContain('2026-12-06');
-    expect(dates).not.toContain('2026-12-05');
+    expect(dates).toContain('2026-12-23');
+    expect(dates).not.toContain('2026-12-22');
   });
 
   it('guarda su nombre aparte si el producto se muestra con otro', async () => {
