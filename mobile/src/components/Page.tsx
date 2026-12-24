@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import {
   KeyboardAvoidingView,
   RefreshControl,
@@ -18,7 +18,8 @@ import {
 } from '@/theme';
 import { HeaderButton } from './HeaderButton';
 import type { IconName } from './Icon';
-import { SiteHeader } from './SiteHeader';
+import { QuickResults } from './QuickResults';
+import { type HeadSearch, isSearching, SiteHeader } from './SiteHeader';
 import { Text } from './Text';
 
 export const goBack = () =>
@@ -37,6 +38,8 @@ interface Props {
   // Lo que queda fijo abajo
   footer?: ReactNode;
   onRefresh?: () => Promise<unknown>;
+  // La búsqueda avanzada usa el buscador del encabezado para lo suyo
+  search?: HeadSearch;
   children: ReactNode;
 }
 
@@ -49,12 +52,17 @@ export function Page({
   pinned,
   footer,
   onRefresh,
+  search,
   children,
 }: Props) {
   const colors = useColors();
   const { top, bottom } = useSafeAreaInsets();
   const isWide = useIsWide();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  // En la compu se busca desde cualquier pantalla, sin salir de ella
+  const [text, setText] = useState('');
+  const closeSearch = useCallback(() => setText(''), []);
+  const hasResults = isWide && !search && isSearching(text);
 
   const bar = (
     <View style={[styles.bar, isWide && styles.wideBar]}>
@@ -109,16 +117,25 @@ export function Page({
           )
         }
       >
-        {isWide && <SiteHeader />}
+        {isWide && <SiteHeader search={search ?? { text, onText: setText }} />}
         <View
           style={[
             styles.content,
-            { maxWidth: (isNarrow ? MAX_WIDTH : MAX_WIDE) + space.l * 2 },
+            {
+              maxWidth:
+                (isNarrow && !hasResults ? MAX_WIDTH : MAX_WIDE) + space.l * 2,
+            },
           ]}
         >
-          {isWide && bar}
-          {isWide && pinned}
-          {children}
+          {hasResults && (
+            <QuickResults text={text.trim()} onClose={closeSearch} />
+          )}
+          {/* Queda montado: al borrar lo escrito, está como se dejó */}
+          <View style={hasResults && styles.hidden}>
+            {isWide && bar}
+            {isWide && pinned}
+            {children}
+          </View>
         </View>
       </ScrollView>
       {footer}
@@ -128,6 +145,7 @@ export function Page({
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
+  hidden: { display: 'none' },
   content: { width: '100%', alignSelf: 'center' },
   bar: {
     minHeight: TOUCH + 8,

@@ -1,5 +1,6 @@
 // src/importers/online/online-importer.ts
 import type { DataSource } from 'typeorm';
+import type { Department } from '../../catalog/catalog.types';
 import { brandKey } from '../shared/brand';
 import { saveCategories } from '../shared/categories';
 import { findContent } from '../shared/content';
@@ -19,6 +20,7 @@ import {
   classify,
   translateCategories,
 } from './categories';
+import { findDepartment } from './departments';
 import { checkDevice, isDeviceName, modelIsEnough } from './durables';
 import type { OnlineOffer } from './offer';
 import type { DeliveryArea } from './stores';
@@ -304,6 +306,7 @@ async function describeProducts(
   };
 
   const ids = await saveUsedCategories(db, offers, nameOf);
+  await saveDepartments(db, offers, nameOf);
 
   const once = new Map(offers.map((offer) => [offer.productId, offer]));
   await sendRows(
@@ -373,6 +376,37 @@ async function saveUsedCategories(
     'consumable',
   );
   return new Map([...durables, ...consumables]);
+}
+
+// El rubro de cada categoría es el de la mayoría de sus productos. Queda el de
+// la primera tienda que la cargó: así no cambia de un día para el otro.
+async function saveDepartments(
+  db: Database,
+  offers: SavedOffer[],
+  nameOf: (offer: SavedOffer) => string | undefined,
+): Promise<void> {
+  const votes = new Map<string, Map<Department, number>>();
+  for (const offer of offers) {
+    const name = nameOf(offer);
+    const department = findDepartment(
+      offer.path,
+      offer.isOwnCategory ? offer.category : null,
+    );
+    if (!name || !department) continue;
+    const counts = votes.get(name) ?? new Map<Department, number>();
+    counts.set(department, (counts.get(department) ?? 0) + 1);
+    votes.set(name, counts);
+  }
+  const winners = [...votes].map(([name, counts]) => {
+    const [[department]] = [...counts].sort((a, b) => b[1] - a[1]);
+    return [name, department];
+  });
+  await db.query(
+    `UPDATE categories c SET department = n.department
+     FROM unnest($1::text[], $2::text[]) AS n (name, department)
+     WHERE c.name = n.name AND c.department IS NULL`,
+    [winners.map(([name]) => name), winners.map(([, one]) => one)],
+  );
 }
 
 // Una tienda puede publicar dos veces el mismo producto: vale el más barato

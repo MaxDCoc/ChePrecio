@@ -5,10 +5,12 @@ import type { ContentUnit } from '../entities';
 import { normalizeCode } from '../importers/shared/product-code';
 import {
   ALL_SIZES,
+  type AdvancedSearchDto,
   type BasketDto,
   type ComparisonDto,
   type DealsDto,
   type PlaceDto,
+  type SearchOptionsDto,
 } from './catalog.dto';
 import * as queries from './catalog.queries';
 import type {
@@ -27,11 +29,19 @@ import type {
   ProductResult,
   Promotion,
   Repair,
+  SearchOptions,
+  SearchPage,
   ShopBrand,
 } from './catalog.types';
 import { CLUBS, findClub } from './clubs';
 import { todayInArgentina } from './dates';
 import { LiveLookup } from './live-lookup';
+import {
+  anyMatch,
+  searchOptions,
+  searchPage,
+  type WantedProducts,
+} from './search.queries';
 import { readBarcode, toSearchTerms, toSearchWords } from './search-text';
 import { issuerKind, type IssuerRow, removeRepeated } from './promotions';
 import { type ChainRow, groupByBrand } from './shops';
@@ -58,6 +68,71 @@ export class CatalogService {
       this.db.query<ProductResult[]>(sql, params);
     const found = await run(queries.searchProducts(terms));
     return found.length > 0 ? found : run(queries.searchSimilar(terms));
+  }
+
+  // La búsqueda avanzada: con filtros, orden y el precio de los lugares elegidos
+  async search(options: AdvancedSearchDto): Promise<SearchPage> {
+    const wanted = await this.readWanted(options);
+    if (!wanted)
+      return { total: 0, isPartial: false, priceMarks: [], items: [] };
+    const { sql, params } = searchPage(wanted, {
+      lat: options.lat ?? null,
+      lng: options.lng ?? null,
+      km: options.km,
+      chainIds: toIds(options.chains),
+      where: options.where ?? null,
+      onlyOffers: options.offers === 'yes',
+      min: options.min ?? null,
+      max: options.max ?? null,
+      sort: options.sort,
+      page: options.page,
+    });
+    const [page] = await this.db.query<SearchPage[]>(sql, params);
+    return {
+      ...page,
+      priceMarks: page.priceMarks ?? [],
+      items: page.items.map(({ offer, ...item }) => ({
+        ...item,
+        offer: offer && { ...offer, club: findClub(offer.text) },
+      })),
+    };
+  }
+
+  async findSearchOptions(options: SearchOptionsDto): Promise<SearchOptions> {
+    const wanted = await this.readWanted(options);
+    if (!wanted) return { departments: [], categories: [], brands: [] };
+    const { sql, params } = searchOptions(wanted);
+    const [found] = await this.db.query<SearchOptions[]>(sql, params);
+    return found;
+  }
+
+  // Null si se buscó algo que no existe ni se parece a nada
+  private async readWanted({
+    search = '',
+    department,
+    categories,
+    brands,
+  }: SearchOptionsDto): Promise<WantedProducts | null> {
+    const wanted: WantedProducts = {
+      terms: [],
+      ids: null,
+      department: department ?? null,
+      categoryIds: toIds(categories),
+      brandIds: toIds(brands),
+    };
+    const idsOf = (found: ProductResult[]) =>
+      found.length > 0
+        ? { ...wanted, ids: found.map((product) => product.id) }
+        : null;
+    if (!search.trim()) return wanted;
+    const code = readBarcode(search);
+    if (code) return idsOf(await this.findCode(queries.SEARCH_BY_CODE, code));
+    const terms = toSearchTerms(search);
+    if (terms.length === 0) return null;
+    const run = ({ sql, params }: queries.Query) =>
+      this.db.query<ProductResult[]>(sql, params);
+    if ((await run(anyMatch(terms))).length > 0) return { ...wanted, terms };
+    return idsOf(await run(queries.searchSimilar(terms)));
   }
 
   // Si el código no está en la base, se pregunta en las tiendas online
@@ -128,10 +203,15 @@ export class CatalogService {
     ]);
   }
 
-  async findDeals({ chains, ...place }: DealsDto): Promise<Deal[]> {
+  async findDeals({
+    chains,
+    departments,
+    ...place
+  }: DealsDto): Promise<Deal[]> {
     return this.db.query<Deal[]>(queries.DEALS, [
       chains?.split(',') ?? null,
       ...toParams(place),
+      departments?.split(',') ?? null,
     ]);
   }
 
@@ -297,6 +377,9 @@ function without<T extends object, K extends keyof T>(
   for (const key of keys) delete copy[key];
   return copy as Omit<T, K>;
 }
+
+// "1,2,3"
+const toIds = (list?: string) => list?.split(',').map(Number) ?? [];
 
 function toParams({ lat, lng, km }: PlaceDto) {
   return [lat ?? null, lng ?? null, km];

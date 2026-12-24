@@ -1,6 +1,7 @@
 // src/catalog/catalog.controller.ts
 import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import {
+  AdvancedSearchDto,
   BarcodeDto,
   BasketDto,
   CategoryIdDto,
@@ -11,6 +12,7 @@ import {
   ProductIdDto,
   ProductListDto,
   SearchDto,
+  SearchOptionsDto,
 } from './catalog.dto';
 import { CatalogService } from './catalog.service';
 
@@ -32,6 +34,19 @@ export class CatalogController {
   @Header(...CACHE)
   findByBarcode(@Param() { code }: BarcodeDto) {
     return this.catalog.findByBarcode(code);
+  }
+
+  // La búsqueda avanzada: los resultados y con qué seguir filtrando
+  @Get('search')
+  @Header(...CACHE)
+  searchWithFilters(@Query() options: AdvancedSearchDto) {
+    return this.catalog.search(options);
+  }
+
+  @Get('search/options')
+  @Header(...CACHE)
+  findSearchOptions(@Query() options: SearchOptionsDto) {
+    return this.catalog.findSearchOptions(options);
   }
 
   // Los precios de hoy de una lista: los favoritos, lo que se miró

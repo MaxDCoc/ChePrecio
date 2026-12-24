@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { paymentOptionsQuery } from '@/api/queries';
 import type { Club } from '@/api/types';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Field } from '@/components/Field';
@@ -106,14 +107,19 @@ function Options({
             style={[themedStyles.option, isMine && themedStyles.mine]}
             onPress={() => toggle(name)}
           >
+            <BrandLogo name={name} size={34} />
+            <Text
+              variant="strong"
+              color={isMine ? 'onSun' : 'ink'}
+              style={styles.name}
+            >
+              {name}
+            </Text>
             <Icon
               name={isMine ? 'check-circle' : 'circle-outline'}
               size={21}
               color={isMine ? 'onSun' : 'soft'}
             />
-            <Text variant="strong" color={isMine ? 'onSun' : 'ink'}>
-              {name}
-            </Text>
           </Press>
         );
       })}
@@ -151,6 +157,7 @@ function ClubRow({
           size={26}
           color={isMine ? 'good' : 'soft'}
         />
+        <BrandLogo name={name} size={42} />
         <View style={styles.clubText}>
           <Text variant="strong">{name}</Text>
           <Text variant="small">
@@ -198,6 +205,7 @@ const styles = StyleSheet.create({
     gap: space.m,
   },
   clubText: { flex: 1, gap: 1 },
+  name: { flexShrink: 1 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
 });
 
@@ -207,8 +215,9 @@ const useStyles = themed((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.s,
-    paddingHorizontal: 14,
-    borderRadius: radius.full,
+    paddingLeft: 7,
+    paddingRight: space.m,
+    borderRadius: radius.m + 2,
     borderWidth: 1.5,
     borderColor: colors.line,
     backgroundColor: colors.card,

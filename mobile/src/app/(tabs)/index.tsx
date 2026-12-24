@@ -20,7 +20,8 @@ import { Doors } from '@/components/Doors';
 import { ErrorMessage } from '@/components/Message';
 import { Section } from '@/components/Section';
 import { Shelf } from '@/components/Shelf';
-import { HeadBar } from '@/components/SiteHeader';
+import { QuickResults } from '@/components/QuickResults';
+import { HeadBar, isSearching } from '@/components/SiteHeader';
 import {
   BankTile,
   CategoryTile,
@@ -49,6 +50,10 @@ export default function HomeScreen() {
   const { here: shops } = useShops();
   const myBanks = banks?.slice(0, 10) ?? [];
 
+  const [text, setText] = useState('');
+  const closeSearch = useCallback(() => setText(''), []);
+  const hasResults = isSearching(text);
+
   const [head, setHead] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refresh = async () => {
@@ -63,7 +68,8 @@ export default function HomeScreen() {
   const [scroll, setScroll] = useState(0);
   const onDoors = useCallback(
     ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-      setDoorsEnd(layout.y + layout.height * 0.7);
+      // Mide cero mientras se ven los resultados de una búsqueda
+      if (layout.height > 0) setDoorsEnd(layout.y + layout.height * 0.7);
     },
     [],
   );
@@ -73,6 +79,8 @@ export default function HomeScreen() {
     <ScrollView
       style={{ backgroundColor: colors.bg }}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       onLayout={({ nativeEvent }) => setScreen(nativeEvent.layout.height)}
       scrollEventThrottle={64}
       onScroll={({ nativeEvent }) => {
@@ -92,10 +100,17 @@ export default function HomeScreen() {
         <View
           onLayout={({ nativeEvent }) => setHead(nativeEvent.layout.height)}
         >
-          <HeadBar />
+          <HeadBar search={{ text, onText: setText }} />
           <View style={styles.headEnd} />
         </View>
-        <View style={[styles.width, { paddingTop: HEAD_POINT[key] ?? 0 }]}>
+        {/* Queda montado: al borrar lo escrito, está como se dejó */}
+        <View
+          style={[
+            styles.width,
+            { paddingTop: HEAD_POINT[key] ?? 0 },
+            hasResults && styles.hidden,
+          ]}
+        >
           {deals.error && !deals.data ? (
             <View style={[styles.error, { backgroundColor: colors.card }]}>
               <ErrorMessage
@@ -109,12 +124,17 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <View style={styles.width}>
+      {hasResults && (
+        <View style={styles.width}>
+          <QuickResults text={text.trim()} onClose={closeSearch} />
+        </View>
+      )}
+      <View style={[styles.width, hasResults && styles.hidden]}>
         <View onLayout={onDoors}>
           <Doors example={deals.data?.[0]} isVisible={seesDoors} />
         </View>
       </View>
-      <View style={styles.width}>
+      <View style={[styles.width, hasResults && styles.hidden]}>
         {myBanks.length > 0 && (
           <Section
             title="Hoy pagás menos con"
@@ -185,6 +205,7 @@ const shopKey = (shop: ShopBrand) => shop.name;
 const styles = StyleSheet.create({
   content: { paddingBottom: space.xxl + space.s },
   headEnd: { height: space.s },
+  hidden: { display: 'none' },
   width: {
     width: '100%',
     maxWidth: MAX_WIDE + space.l * 2,

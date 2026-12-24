@@ -15,10 +15,12 @@ import {
   useTheme,
 } from '@/theme';
 import { Backdrop } from './Backdrop';
+import { Field } from './Field';
 import { HeaderButton } from './HeaderButton';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 import { Press } from './Press';
+import { openAdvanced } from './QuickResults';
 import { Text } from './Text';
 
 const LINKS = [
@@ -29,8 +31,17 @@ const LINKS = [
   { href: '/perfil', label: 'Mi perfil' },
 ] as const;
 
-// Logo, avisos y lista. Va arriba del inicio, y en la compu, de todo.
-export function HeadBar() {
+// Lo que se escribe en el buscador del encabezado
+export interface HeadSearch {
+  text: string;
+  onText: (text: string) => void;
+}
+
+// Con una letra todavía no se busca
+export const isSearching = (text: string) => text.trim().length >= 2;
+
+// Logo, buscador, avisos y lista. Va arriba del inicio, y en la compu, de todo.
+export function HeadBar({ search }: { search: HeadSearch }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { top } = useSafeAreaInsets();
@@ -50,13 +61,16 @@ export function HeadBar() {
         <Press
           accessibilityRole="link"
           accessibilityLabel="ChePrecio, ir al inicio"
-          onPress={() => router.navigate('/')}
+          onPress={() => {
+            search.onText('');
+            router.navigate('/');
+          }}
         >
           <Logo size={isWide ? 32 : 26} />
         </Press>
         {isWide && (
           <View style={styles.wideFields}>
-            <SearchButton />
+            <SearchField {...search} />
           </View>
         )}
         <View style={styles.actions}>
@@ -108,7 +122,7 @@ export function HeadBar() {
       ) : (
         <>
           <View style={styles.search}>
-            <SearchButton />
+            <SearchField {...search} />
           </View>
           <PlaceButton />
         </>
@@ -118,31 +132,52 @@ export function HeadBar() {
 }
 
 // En la compu, el mismo encabezado en todas las pantallas
-export function SiteHeader() {
+export function SiteHeader({ search }: { search: HeadSearch }) {
   return (
     <View role="banner">
       <Backdrop />
-      <HeadBar />
+      <HeadBar search={search} />
       <View style={{ height: 22 }} />
     </View>
   );
 }
 
-function SearchButton() {
+// Se escribe acá y los resultados aparecen abajo, en la misma pantalla
+function SearchField({ text, onText }: HeadSearch) {
   const styles = useStyles();
+  const isWide = useIsWide();
+  const isAdvanced = usePathname() === '/buscar';
   return (
-    <Press
-      accessibilityRole="search"
-      accessibilityLabel="Buscá un producto o una marca"
-      depth={0.985}
-      style={styles.field}
-      onPress={() => router.navigate('/buscar')}
+    <Field
+      isHead
+      icon="magnify"
+      label="Buscá un producto o una marca"
+      value={text}
+      onChangeText={onText}
+      onClear={() => onText('')}
+      inputMode="search"
+      returnKeyType="search"
+      onSubmitEditing={() => {
+        if (isWide && !isAdvanced && isSearching(text)) {
+          openAdvanced(text.trim());
+        }
+      }}
     >
-      <Icon name="magnify" size={24} color="fieldInk" />
-      <Text color="fieldSoft" numberOfLines={1} style={{ flex: 1 }}>
-        Buscá un producto o una marca
-      </Text>
-    </Press>
+      {!isAdvanced && (
+        <Press
+          accessibilityLabel="Búsqueda avanzada"
+          style={styles.advanced}
+          onPress={() => openAdvanced(text.trim())}
+        >
+          <Icon name="tune-variant" size={23} color="fieldInk" />
+          {isWide && (
+            <Text variant="small" color="fieldInk">
+              Búsqueda avanzada
+            </Text>
+          )}
+        </Press>
+      )}
+    </Field>
   );
 }
 
@@ -218,17 +253,16 @@ const useStyles = themed((colors) => ({
   links: { flexDirection: 'row', gap: space.xl },
   link: { minHeight: 44, justifyContent: 'center' },
   search: { alignSelf: 'stretch', marginTop: 10 },
-  field: {
-    alignSelf: 'stretch',
-    minHeight: 52,
+  advanced: {
+    minWidth: TOUCH,
+    height: TOUCH,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    borderRadius: radius.m + 2,
-    borderWidth: 1.5,
-    borderColor: colors.fieldLine,
-    backgroundColor: colors.field,
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: space.m,
+    borderLeftWidth: 1,
+    borderLeftColor: colors.fieldLine,
   },
   place: {
     maxWidth: '100%',

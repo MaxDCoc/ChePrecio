@@ -14,25 +14,35 @@ interface Props extends TextInputProps {
   label: string;
   icon: IconName;
   onClear?: () => void;
+  // En el encabezado, con los colores de la camiseta
+  isHead?: boolean;
   children?: ReactNode;
 }
 
-export function Field({ label, icon, onClear, children, ...input }: Props) {
+export function Field({
+  label,
+  icon,
+  onClear,
+  isHead,
+  children,
+  ...input
+}: Props) {
   const colors = useColors();
   const styles = useStyles();
+  const soft = isHead ? 'fieldSoft' : 'soft';
   return (
-    <View style={styles.field}>
-      <Icon name={icon} size={23} color="soft" />
+    <View style={[styles.field, isHead && styles.head]}>
+      <Icon name={icon} size={23} color={soft} />
       <TextInput
         placeholder={label}
-        placeholderTextColor={colors.soft}
+        placeholderTextColor={colors[soft]}
         accessibilityLabel={label}
         autoCorrect={false}
         autoCapitalize="none"
         maxFontSizeMultiplier={1.4}
         selectionColor={colors.sun}
         {...input}
-        style={styles.input}
+        style={[styles.input, isHead && { color: colors.fieldInk }]}
       />
       {input.value !== '' && onClear && (
         <Pressable
@@ -41,7 +51,7 @@ export function Field({ label, icon, onClear, children, ...input }: Props) {
           style={base.clear}
           onPress={onClear}
         >
-          <Icon name="close-circle" size={20} color="soft" />
+          <Icon name="close-circle" size={20} color={soft} />
         </Pressable>
       )}
       {children}
@@ -68,6 +78,12 @@ const useStyles = themed((colors) => ({
     borderWidth: 2,
     borderColor: colors.ink,
     backgroundColor: colors.card,
+  },
+  head: {
+    minHeight: 52,
+    borderWidth: 1.5,
+    borderColor: colors.fieldLine,
+    backgroundColor: colors.field,
   },
   input: {
     flex: 1,

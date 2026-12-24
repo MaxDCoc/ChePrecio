@@ -1,6 +1,7 @@
 // src/catalog/catalog.dto.ts
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -13,6 +14,10 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import type { Department, SearchSort } from './catalog.types';
+
+// "1,2,3"
+const IDS = /^\d{1,9}(,\d{1,9}){0,49}$/;
 
 // Para comparar todos los tamaños juntos
 export const ALL_SIZES = -1;
@@ -77,8 +82,84 @@ export class PlaceDto {
 export class DealsDto extends PlaceDto {
   // Las ofertas de unas cadenas: "1,2,3"
   @IsOptional()
-  @Matches(/^\d{1,9}(,\d{1,9}){0,19}$/)
+  @Matches(IDS)
   chains?: string;
+
+  // Los rubros que le interesan a la persona: van primero
+  @IsOptional()
+  @Matches(/^[a-z]{1,20}(,[a-z]{1,20}){0,19}$/)
+  departments?: string;
+}
+
+// La búsqueda avanzada. Todo es opcional: sin nada, lo que más se vende.
+export class SearchOptionsDto extends PlaceDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  search?: string;
+
+  @IsOptional()
+  @Matches(/^[a-z]{1,20}$/)
+  department?: Department;
+
+  @IsOptional()
+  @Matches(IDS)
+  categories?: string;
+
+  @IsOptional()
+  @Matches(IDS)
+  brands?: string;
+}
+
+const SORTS: SearchSort[] = [
+  'relevant',
+  'sold',
+  'discount',
+  'lessDiscount',
+  'cheap',
+  'expensive',
+  'unit',
+  'name',
+];
+
+export class AdvancedSearchDto extends SearchOptionsDto {
+  @IsOptional()
+  @Matches(IDS)
+  chains?: string;
+
+  // Solo locales cerca, o solo tiendas online
+  @IsOptional()
+  @IsIn(['near', 'online'])
+  where?: 'near' | 'online';
+
+  @IsOptional()
+  @IsIn(['yes'])
+  offers?: 'yes';
+
+  // En centavos
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1e12)
+  min?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1e12)
+  max?: number;
+
+  @IsIn(SORTS)
+  sort: SearchSort = 'relevant';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(70)
+  page: number = 1;
 }
 
 export class ProductListDto {

@@ -1,5 +1,6 @@
 // src/entities/category.entity.ts
 import { Check, Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import type { Department } from '../catalog/catalog.types';
 
 // consumable → se compara por litro, kilo o unidad
 // durable → se compara por año de uso
@@ -21,4 +22,8 @@ export class Category {
 
   @Column({ type: 'text' })
   kind: CategoryKind;
+
+  // El rubro: "almacen", "limpieza". Se completa al importar una tienda.
+  @Column({ type: 'text', nullable: true })
+  department: Department | null;
 }

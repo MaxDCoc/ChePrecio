@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { IssuerPromotions } from '@/api/types';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chips } from '@/components/Chips';
@@ -116,6 +117,7 @@ function Issuer({
   return (
     <Card>
       <View style={styles.head}>
+        {hasTitle && <BrandLogo name={issuer} size={46} />}
         {hasTitle ? (
           <Text
             variant="heading"

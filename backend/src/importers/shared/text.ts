@@ -5,6 +5,14 @@ export function cleanText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim();
 }
 
+// En minúsculas y sin acentos, para comparar
+export function plainText(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 // Null en vez de texto vacío
 export function textOrNull(raw: string | undefined): string | null {
   return cleanText(raw ?? '') || null;

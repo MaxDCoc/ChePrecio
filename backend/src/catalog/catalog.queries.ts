@@ -3,7 +3,7 @@
 // explicadas en docs/base-de-datos.md.
 
 // Un precio a menos del 25% de lo normal para ese producto está mal cargado
-const LOOKS_RIGHT = 'r.final_cents >= s.usual_cents * 0.25';
+export const LOOKS_RIGHT = 'r.final_cents >= s.usual_cents * 0.25';
 
 // Los números de Postgres que no entran en un entero llegan como texto:
 // ::float8 los trae como número. Los centavos entran exactos.
@@ -30,30 +30,50 @@ export interface Query {
   params: unknown[];
 }
 
-// Primero lo que empieza con lo buscado: "Leche…" antes que "Bombones con
-// leche"; después lo que se vende en más lugares.
-export function searchProducts(terms: string[][]): Query {
-  const params: unknown[] = [];
-  const add = (value: unknown) => params.push(value);
+// Qué productos coinciden con lo buscado, y cuáles van primero: lo que empieza
+// así ("Leche…" antes que "Bombones con leche") y lo que se vende en más
+// lugares. "add" agrega un parámetro y devuelve su número: el orden va aparte
+// porque Postgres no acepta parámetros sin usar.
+export function matchText(terms: string[][], add: (value: unknown) => number) {
   const matches = terms.map((names) => {
     const name = inName(names.map((text) => add(`%${text}%`)));
     const brand = inBrand(names.map((text) => add(`% ${text.trim()}%`)));
     return `(${name} OR ${brand})`;
   });
-  const starts = add(terms[0].map((text) => `${text.trim()}%`));
-  const inOrder = terms.map((names) => {
-    const words = add(names.map((text) => `% ${text.trimStart()}%`));
-    return `' ' || ${NAME} || ' ' || COALESCE(b.key, '')
+  // "dove" es la marca Dove antes que una soga Dover: la palabra entera, o en
+  // plural, vale más que su comienzo
+  const relevance = () => {
+    const whole = (text: string) => ['', 's', 'es'].map((s) => text + s + ' ');
+    const starts = add(
+      terms[0].flatMap((text) => whole(text.trim()).map((word) => word + '%')),
+    );
+    const allMatch = (toPatterns: (text: string) => string[]) =>
+      terms
+        .map((names) => {
+          const words = add(
+            names.map((text) => text.trim()).flatMap(toPatterns),
+          );
+          return `' ' || ${NAME} || ' ' || COALESCE(b.key, '') || ' '
           LIKE ANY ($${words}::text[])`;
-  });
+        })
+        .join(' AND ');
+    return `s.places * CASE
+        WHEN ${NAME} || ' ' LIKE ANY ($${starts}::text[]) THEN 10
+        WHEN ${allMatch((text) => whole(text).map((word) => `% ${word}%`))} THEN 3
+        WHEN ${allMatch((text) => [`% ${text}%`])} THEN 2
+        ELSE 1 END`;
+  };
+  return { where: matches.join('\n      AND '), relevance };
+}
+
+export function searchProducts(terms: string[][]): Query {
+  const params: unknown[] = [];
+  const { where, relevance } = matchText(terms, (value) => params.push(value));
   return {
     params,
     sql: `${PRODUCT_RESULT}
-    WHERE ${matches.join('\n      AND ')}
-    ORDER BY s.places * CASE
-        WHEN ${NAME} LIKE ANY ($${starts}::text[]) THEN 10
-        WHEN ${inOrder.join(' AND ')} THEN 3
-        ELSE 1 END DESC, p.name
+    WHERE ${where}
+    ORDER BY ${relevance()} DESC, p.name
     LIMIT 30`,
   };
 }
@@ -112,7 +132,7 @@ export const PRODUCT_BY_CODE = `${PRODUCT_DETAIL}
 // "lng", o vacías; "km": hasta qué distancia. Las provincias de algunas
 // sucursales vienen mal: vale solo la posición. Primero recorta un cuadrado,
 // que usa el índice.
-const nearbyStores = (lat: string, lng: string, km: string) => {
+export const nearbyStores = (lat: string, lng: string, km: string) => {
   const distance = `
     6371 * acos(least(1, sin(radians(${lat}::float8)) * sin(radians(lat))
       + cos(radians(${lat}::float8)) * cos(radians(lat))
@@ -197,7 +217,7 @@ export const BASKET = `
   LIMIT 20`;
 
 // Lo más rebajado de cada categoría, para que no salgan treinta shampoos.
-// $1: cadenas, o vacío para todas
+// $1: cadenas, o vacío para todas; $5: los rubros que van primero, o vacío
 export const DEALS = `
   WITH nearby AS MATERIALIZED (${NEARBY_STORES}), nearby_groups AS (
     SELECT DISTINCT ON (g.id) g.id, n.chain_id, n.is_online, n.address,
@@ -211,11 +231,12 @@ export const DEALS = `
     ORDER BY g.id, n.km
   ), best AS (
     SELECT DISTINCT ON (p.category_id)
-      p.id, p.name, p.brand_id, p.image_url, s.places, d.cents, d.was_cents,
+      p.id, COALESCE(c.department = ANY ($5::text[]), false) AS is_wanted, p.name, p.brand_id, p.image_url, s.places, d.cents, d.was_cents,
       d.percent, g.chain_id, g.is_online, g.address, g.locality, g.km
     FROM deals d
     JOIN nearby_groups g ON g.id = d.group_id
     JOIN products p ON p.id = d.product_id
+    JOIN categories c ON c.id = p.category_id
     JOIN product_summaries s ON s.product_id = p.id
     ORDER BY p.category_id, d.percent DESC, s.places DESC, p.id, g.km
   )
@@ -226,7 +247,7 @@ export const DEALS = `
   FROM best x
   JOIN chains h ON h.id = x.chain_id
   LEFT JOIN brands b ON b.id = x.brand_id
-  ORDER BY x.percent DESC, x.places DESC, x.id
+  ORDER BY x.is_wanted DESC, x.percent DESC, x.places DESC, x.id
   LIMIT 30`;
 
 // $1 y $2: latitud y longitud, o vacías; $3: kilómetros
@@ -278,7 +299,7 @@ const CATEGORY_PHOTO = `(array_agg(p.image_url ORDER BY s.places DESC, p.id)
 
 // $1: las palabras buscadas, cada una entre %
 export const SEARCH_CATEGORIES = `
-  SELECT c.id, c.name, c.kind, count(*)::int AS products,
+  SELECT c.id, c.name, c.kind, c.department, count(*)::int AS products,
     ${CATEGORY_PHOTO}
   FROM categories c
   JOIN products p ON p.category_id = c.id
@@ -314,7 +335,7 @@ export const FEATURED = [
 
 // $1: los nombres, en orden
 export const FEATURED_CATEGORIES = `
-  SELECT c.id, c.name, c.kind, count(*)::int AS products,
+  SELECT c.id, c.name, c.kind, c.department, count(*)::int AS products,
     ${CATEGORY_PHOTO}
   FROM categories c
   JOIN products p ON p.category_id = c.id

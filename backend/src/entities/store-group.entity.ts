@@ -1,10 +1,19 @@
 // src/entities/store-group.entity.ts
-import { Check, Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import {
+  Check,
+  Column,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  Unique,
+} from 'typeorm';
 
 // Una lista de sucursales que cobran lo mismo. Muchos productos comparten
 // la misma lista, así que se guarda una sola vez.
 @Entity('store_groups')
 @Unique('store_groups_fingerprint_key', ['fingerprint'])
+// GIN, para encontrar los grupos de unas sucursales: TypeORM no lo sabe crear
+@Index('store_groups_stores', { synchronize: false })
 @Check('store_groups_store_ids_check', `cardinality(store_ids) > 0`)
 export class StoreGroup {
   @PrimaryGeneratedColumn('identity', {

@@ -5,6 +5,7 @@ import { rememberPreview } from '@/api/queries';
 import type { Deal } from '@/api/types';
 import { formatDistance, formatMoney, tidy } from '@/lib/format';
 import { radius, space, themed } from '@/theme';
+import { BrandLogo } from './BrandLogo';
 import { Pennant } from './Pennant';
 import { Press } from './Press';
 import { PriceTag } from './PriceTag';
@@ -77,9 +78,12 @@ export const DealCard = memo(function DealCard({
           {formatMoney(deal.wasCents)}
         </Text>
       </View>
-      <Text variant="small" numberOfLines={1} style={base.where}>
-        {where(deal)}
-      </Text>
+      <View style={base.where}>
+        <BrandLogo name={deal.chain} size={22} />
+        <Text variant="small" numberOfLines={2} style={base.whereText}>
+          {where(deal)}
+        </Text>
+      </View>
     </Press>
   );
 });
@@ -96,7 +100,13 @@ const base = StyleSheet.create({
     marginTop: space.s,
   },
   was: { textDecorationLine: 'line-through', fontSize: 15 },
-  where: { marginTop: space.s },
+  where: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: space.s,
+  },
+  whereText: { flex: 1 },
 });
 
 const useStyles = themed((colors, { isDark }) => ({

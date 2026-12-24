@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { basketQuery } from '@/api/queries';
 import type { BasketShop } from '@/api/types';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { Icon } from '@/components/Icon';
 import { ErrorMessage, Message } from '@/components/Message';
 import { describePlace } from '@/components/OfferRow';
 import { Page } from '@/components/Page';
@@ -26,7 +26,6 @@ import {
   missingIn,
   splitBasket,
 } from '@/lib/basket';
-import { brandColor } from '@/lib/brands';
 import { formatMoney, plural, tidy } from '@/lib/format';
 import { openOffer } from '@/lib/links';
 import { radius, space, useColors, useIsWide } from '@/theme';
@@ -202,7 +201,7 @@ function Totals({ items }: { items: BasketItem[] }) {
           </Text>
           {split.visits.map((visit) => (
             <View key={visit.shop.chainId} style={styles.visit}>
-              <ShopDot name={visit.shop.chain} isOnline={visit.shop.isOnline} />
+              <BrandLogo name={visit.shop.chain} size={42} />
               <View style={styles.text}>
                 <Text variant="strong">{visit.shop.chain}</Text>
                 <Text variant="small">
@@ -252,18 +251,6 @@ function Missing({ items }: { items: BasketItem[] }) {
   );
 }
 
-function ShopDot({ name, isOnline }: { name: string; isOnline: boolean }) {
-  return (
-    <View style={[styles.dot, { backgroundColor: brandColor(name) }]}>
-      <Icon
-        name={isOnline ? 'web' : 'storefront-outline'}
-        size={19}
-        color="plate"
-      />
-    </View>
-  );
-}
-
 function ShopRow({
   shop,
   items,
@@ -289,7 +276,7 @@ function ShopRow({
         !isFirst && { borderTopWidth: 1, borderTopColor: colors.line },
       ]}
     >
-      <ShopDot name={shop.chain} isOnline={shop.isOnline} />
+      <BrandLogo name={shop.chain} size={42} />
       <View style={styles.text}>
         <Text variant="strong">{shop.chain}</Text>
         <Text variant="small">{describePlace(shop)}</Text>
@@ -348,11 +335,4 @@ const styles = StyleSheet.create({
   shop: { paddingVertical: space.m },
   text: { flex: 1, gap: 1 },
   price: { alignItems: 'flex-end' },
-  dot: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

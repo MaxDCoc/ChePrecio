@@ -16,17 +16,17 @@ import type {
   ShopBrand,
 } from '@/api/types';
 import { usePlace } from '@/hooks/usePlace';
-import { brandColor } from '@/lib/brands';
 import { formatMoney, plural, tidy } from '@/lib/format';
 import { thumbnail } from '@/lib/image';
 import { promoAudience, promoBenefit, promoLimits } from '@/lib/promos';
-import { fonts, radius, space, themed, useColors } from '@/theme';
+import { fonts, radius, space, themed } from '@/theme';
+import { BrandLogo, LogoRow } from './BrandLogo';
 import { Icon } from './Icon';
 import { Press } from './Press';
 import { ProductImage } from './ProductImage';
 import { Text } from './Text';
 
-// La mejor promo de hoy de un banco, billetera o club
+// La mejor promo de hoy de un banco, billetera o club, y en qué locales vale
 export function BankTile({
   bank,
   isMine,
@@ -50,26 +50,30 @@ export function BankTile({
         router.navigate({ pathname: '/promos', params: { con: bank.issuer } })
       }
     >
-      {isMine && (
-        <View style={styles.mine}>
-          <Text variant="small" color="onSun" style={base.bold}>
-            Lo tenés
+      <View style={base.issuer}>
+        <BrandLogo name={bank.issuer} size={46} />
+        <View style={base.text}>
+          <Text variant="strong" numberOfLines={2}>
+            {bank.issuer}
           </Text>
+          {isMine && (
+            <View style={styles.mine}>
+              <Text variant="small" color="onSun" style={base.bold}>
+                Lo tenés
+              </Text>
+            </View>
+          )}
         </View>
-      )}
+      </View>
       <View style={base.benefit}>
         <Text variant="display">{amount}</Text>
         <Text variant="price" style={base.word}>
           {best.percentOff ? 'menos' : rest[0]}
         </Text>
       </View>
-      <Text variant="strong" numberOfLines={1}>
-        {bank.issuer}
-      </Text>
-      <Text variant="small" numberOfLines={3}>
-        {shops.slice(0, 3).join(', ')}
-        {shops.length > 3 && ` y ${shops.length - 3} más`}
-        {limits ? `. ${limits}` : best.percentOff ? '. Sin tope' : ''}
+      <LogoRow names={shops} size={32} />
+      <Text variant="small" numberOfLines={2}>
+        {limits || (best.percentOff ? 'Sin tope' : 'Sin interés')}
       </Text>
     </Press>
   );
@@ -156,19 +160,13 @@ export function useOpenProduct(product: ProductResult) {
 }
 
 export function ShopTile({ shop }: { shop: ShopBrand }) {
-  const colors = useColors();
+  const styles = useStyles();
   return (
     <Press
       accessibilityRole="link"
       accessibilityHint="Muestra sus ofertas"
       depth={0.95}
-      style={[
-        base.shop,
-        {
-          backgroundColor: brandColor(shop.name),
-          borderColor: colors.cardLine,
-        },
-      ]}
+      style={[styles.card, base.shop]}
       onPress={() =>
         router.navigate({
           pathname: '/ofertas',
@@ -176,10 +174,16 @@ export function ShopTile({ shop }: { shop: ShopBrand }) {
         })
       }
     >
-      <Text style={base.shopName} numberOfLines={2}>
+      <BrandLogo name={shop.name} size={54} />
+      <Text
+        variant="small"
+        color="ink"
+        style={[base.center, base.shopName]}
+        numberOfLines={2}
+      >
         {shop.name}
       </Text>
-      <Text style={base.branches}>
+      <Text variant="small" style={base.branches}>
         {shop.nearby > 0
           ? `${shop.nearby} cerca`
           : shop.isOnline
@@ -191,10 +195,11 @@ export function ShopTile({ shop }: { shop: ShopBrand }) {
 }
 
 const base = StyleSheet.create({
-  bank: { flex: 1, padding: 14 },
+  bank: { flex: 1, padding: 14, gap: space.s },
+  issuer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   benefit: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   word: { fontSize: 19 },
-  bold: { fontFamily: fonts.textBold, fontSize: 13 },
+  bold: { fontFamily: fonts.textBold, fontSize: 12.5, lineHeight: 17 },
   category: { alignItems: 'center', gap: 7 },
   center: { textAlign: 'center' },
   recent: {
@@ -206,26 +211,14 @@ const base = StyleSheet.create({
   },
   text: { flex: 1, minWidth: 0, gap: 2 },
   shop: {
-    height: 78,
-    padding: 6,
-    borderWidth: 1,
-    borderRadius: radius.m + 4,
+    flex: 1,
+    minHeight: 124,
+    paddingHorizontal: 6,
+    paddingVertical: space.m,
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  shopName: {
-    color: '#FFFFFF',
-    fontFamily: fonts.textBold,
-    fontSize: 15.5,
-    lineHeight: 18,
-    textAlign: 'center',
-  },
-  branches: {
-    color: '#FFFFFF',
-    fontFamily: fonts.textMedium,
-    fontSize: 12,
-    lineHeight: 16,
-  },
+  shopName: { fontFamily: fonts.textBold, marginTop: 7, lineHeight: 17 },
+  branches: { fontSize: 12.5, lineHeight: 16 },
 });
 
 const useStyles = themed((colors, { isDark }) => ({
@@ -237,15 +230,9 @@ const useStyles = themed((colors, { isDark }) => ({
     overflow: 'hidden',
   },
   mine: {
-    position: 'absolute',
-    right: 0,
-    top: 14,
-    zIndex: 1,
-    paddingVertical: 3,
-    paddingLeft: 11,
-    paddingRight: 10,
-    borderTopLeftRadius: radius.full,
-    borderBottomLeftRadius: radius.full,
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.s,
+    borderRadius: radius.full,
     backgroundColor: colors.sun,
   },
   plate: {

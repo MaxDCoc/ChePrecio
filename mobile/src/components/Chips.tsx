@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { tick } from '@/lib/haptics';
 import { space, themed, TOUCH, useIsWide } from '@/theme';
@@ -7,7 +7,7 @@ import { Text } from './Text';
 
 interface Props<T> {
   label: string;
-  options: { id: T; label: string }[];
+  options: { id: T; label: string; picture?: ReactNode }[];
   selected: T;
   onSelect: (id: T) => void;
   // El espacio a los costados de la fila
@@ -47,7 +47,14 @@ export function Chips<T extends string | number>({
           onSelect(option.id);
         }}
       >
-        <View style={[styles.chip, isSelected && styles.selected]}>
+        <View
+          style={[
+            styles.chip,
+            option.picture !== undefined && base.withPicture,
+            isSelected && styles.selected,
+          ]}
+        >
+          {option.picture}
           <Text variant="small" color={isSelected ? 'bg' : 'ink'}>
             {option.label}
           </Text>
@@ -89,6 +96,7 @@ const base = StyleSheet.create({
   chips: { flexDirection: 'row', gap: space.s },
   wrap: { flexWrap: 'wrap' },
   touch: { minHeight: TOUCH, justifyContent: 'center' },
+  withPicture: { paddingLeft: 5 },
 });
 
 const useStyles = themed((colors) => ({
@@ -96,7 +104,9 @@ const useStyles = themed((colors) => ({
     minHeight: 38,
     paddingHorizontal: space.m + 2,
     borderRadius: 19,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
     borderWidth: 1.5,
     borderColor: colors.line,
     backgroundColor: colors.card,

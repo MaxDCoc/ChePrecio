@@ -7,6 +7,24 @@ export type ContentUnit = 'ml' | 'g' | 'unit' | 'm';
 // Los importes van en centavos, como en la base
 export type CategoryKind = 'consumable' | 'durable';
 
+// Los rubros. Agrupan las categorías de todas las tiendas.
+export type Department =
+  | 'almacen'
+  | 'bebidas'
+  | 'frescos'
+  | 'limpieza'
+  | 'perfumeria'
+  | 'farmacia'
+  | 'bebes'
+  | 'mascotas'
+  | 'electro'
+  | 'tecnologia'
+  | 'hogar'
+  | 'herramientas'
+  | 'juguetes'
+  | 'ropa'
+  | 'deportes';
+
 export interface ProductResult {
   id: string;
   name: string;
@@ -17,10 +35,60 @@ export interface ProductResult {
   cents: number;
 }
 
+// Cómo se ordena una búsqueda
+export type SearchSort =
+  | 'relevant'
+  | 'sold'
+  | 'discount'
+  | 'lessDiscount'
+  | 'cheap'
+  | 'expensive'
+  | 'unit'
+  | 'name';
+
+// Un producto de la búsqueda avanzada, con el precio más bajo de los lugares
+// que se eligieron: "cents" es ese precio, no el más bajo del país
+export interface FoundProduct extends ProductResult {
+  chain: string;
+  isOnline: boolean;
+  km: number | null;
+  // Lo que sale normalmente, si está rebajado, y cuánto menos es
+  wasCents: number | null;
+  percent: number;
+  // Una oferta con condición que sale menos todavía: "2do al 50%"
+  offer: {
+    text: string;
+    cents: number;
+    chain: string;
+    // Si es solo para los socios de un club
+    club: string | null;
+  } | null;
+  // Por kilo, litro, unidad o metro
+  centsPerUnit: number | null;
+  contentUnit: ContentUnit | null;
+}
+
+export interface SearchPage {
+  // Si son demasiados se miran los que más se venden, y "isPartial" lo avisa
+  total: number;
+  isPartial: boolean;
+  // Dos precios que parten los resultados en tres partes parecidas
+  priceMarks: number[];
+  items: FoundProduct[];
+}
+
+// Con qué se puede seguir filtrando lo que se buscó
+export interface SearchOptions {
+  departments: Department[];
+  categories: { id: number; name: string; kind: CategoryKind }[];
+  brands: { id: number; name: string }[];
+}
+
 export interface CategoryResult {
   id: number;
   name: string;
   kind: CategoryKind;
+  department: Department | null;
   products: number;
   // La foto del producto que se vende en más lugares
   imageUrl: string | null;

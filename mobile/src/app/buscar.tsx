@@ -1,24 +1,43 @@
-import { useQuery } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  type UseInfiniteQueryResult,
+} from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { categoriesQuery, searchQuery } from '@/api/queries';
-import type { CategoryResult, ProductResult } from '@/api/types';
+import { foundQuery } from '@/api/queries';
+import type { FoundProduct, SearchPage } from '@/api/types';
+import { Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
 import { Field } from '@/components/Field';
+import { FoundRow } from '@/components/FoundRow';
 import { Icon } from '@/components/Icon';
 import { ErrorMessage, Message } from '@/components/Message';
 import { Page } from '@/components/Page';
+import { PlaceLine } from '@/components/PlaceLine';
 import { Press } from '@/components/Press';
 import { ProductRow } from '@/components/ProductRow';
+import { FilterBar, FilterSide } from '@/components/SearchFilters';
 import { Section } from '@/components/Section';
-import { Grid, Shelf } from '@/components/Shelf';
+import { Grid } from '@/components/Shelf';
 import { SkeletonRows } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
-import { CategoryTile } from '@/components/Tiles';
 import { useDebounced } from '@/hooks/useDebounced';
+import { usePlace } from '@/hooks/usePlace';
 import { useRecents } from '@/hooks/useRecents';
-import { space, TOUCH } from '@/theme';
+import { DEPARTMENTS } from '@/lib/departments';
+import { formatNumber, plural } from '@/lib/format';
+import {
+  CLEAR,
+  countFilters,
+  type Filters,
+  isEmptySearch,
+  readFilters,
+  SORTS,
+  toAddress,
+} from '@/lib/search';
+import { radius, space, themed, TOUCH, useIsWide } from '@/theme';
 
 const IDEAS = [
   'Leche',
@@ -30,59 +49,245 @@ const IDEAS = [
 ];
 
 export default function SearchScreen() {
-  const { q } = useLocalSearchParams<{ q?: string }>();
-  const [text, setText] = useState(q ?? '');
-  const search = useDebounced(text.trim());
-  const hasSearch = search.length >= 2;
+  const isWide = useIsWide();
+  const place = usePlace();
+  const address = useLocalSearchParams();
+  const saved = readFilters(address);
+  const change = (next: Partial<Filters>) =>
+    router.setParams(toAddress({ ...saved, ...next }));
+
+  // Se escribe acá, y pasa a la dirección cuando se deja de escribir
+  const [text, setText] = useState(saved.text);
+  const settled = useDebounced(text.trim(), 250);
+  useEffect(() => {
+    if (settled !== saved.text) change({ text: settled });
+    // Solo cuando cambia lo escrito: los filtros se guardan al tocarlos
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled]);
+  const filters = { ...saved, text: settled };
+  const isEmpty = isEmptySearch(filters);
+
+  const results = useInfiniteQuery({
+    ...foundQuery(filters, place),
+    enabled: !isEmpty,
+  });
+  const [first] = results.data?.pages ?? [];
+  const filterProps = {
+    filters,
+    onChange: change,
+    marks: first?.priceMarks ?? [],
+  };
+
   return (
     <Page
-      isNarrow
-      title="Buscar"
+      title="Búsqueda avanzada"
+      search={{ text, onText: setText }}
+      onRefresh={results.refetch}
       pinned={
-        <View style={styles.field}>
-          <Field
-            icon="magnify"
-            label="Producto, marca o código de barras"
-            value={text}
-            onChangeText={setText}
-            onClear={() => setText('')}
-            autoFocus
-            inputMode="search"
-            returnKeyType="search"
-          >
-            {text === '' && (
-              <Press
-                accessibilityLabel="Escanear un código de barras"
-                style={styles.scan}
-                onPress={() => router.push('/escanear')}
+        isWide ? null : (
+          <>
+            <View style={styles.field}>
+              <Field
+                icon="magnify"
+                label="Producto, marca o código"
+                value={text}
+                onChangeText={setText}
+                onClear={() => setText('')}
+                autoFocus={isEmptySearch(saved)}
+                inputMode="search"
+                returnKeyType="search"
               >
-                <Icon name="barcode-scan" />
-              </Press>
-            )}
-          </Field>
-        </View>
+                {text === '' && (
+                  <Press
+                    accessibilityLabel="Escanear un código de barras"
+                    style={styles.scan}
+                    onPress={() => router.push('/escanear')}
+                  >
+                    <Icon name="barcode-scan" />
+                  </Press>
+                )}
+              </Field>
+            </View>
+            {!isEmpty && <FilterBar {...filterProps} total={first?.total} />}
+          </>
+        )
       }
     >
-      {hasSearch ? (
-        <Results search={search} onIdea={setText} />
+      {isEmpty ? (
+        <Start onIdea={setText} onChange={change} />
       ) : (
-        <Start onIdea={setText} />
+        <View style={isWide && styles.columns}>
+          {isWide && <FilterSide {...filterProps} />}
+          <View style={styles.results}>
+            {isWide && (
+              <Chips
+                label="Ordenar por"
+                options={SORTS}
+                selected={filters.sort}
+                onSelect={(sort) => change({ sort })}
+                inset={0}
+              />
+            )}
+            <Results
+              results={results}
+              filters={filters}
+              onClear={() => change(CLEAR)}
+            />
+          </View>
+        </View>
       )}
     </Page>
   );
 }
 
-function Start({ onIdea }: { onIdea: (text: string) => void }) {
+function Results({
+  results,
+  filters,
+  onClear,
+}: {
+  results: UseInfiniteQueryResult<InfiniteData<SearchPage>>;
+  filters: Filters;
+  onClear: () => void;
+}) {
+  const { data, error, isPlaceholderData, refetch } = results;
+  if (error && !data) {
+    return <ErrorMessage error={error} onRetry={() => void refetch()} />;
+  }
+  if (!data) return <SkeletonRows />;
+  const [{ total, isPartial }] = data.pages;
+  const items = data.pages.flatMap((page) => page.items);
+  if (total === 0) {
+    const hasFilters = countFilters(filters) > 0;
+    return (
+      <Message
+        icon="magnify-close"
+        title={
+          hasFilters
+            ? 'No hay nada con esos filtros'
+            : `No encontramos “${filters.text}”`
+        }
+        detail={
+          hasFilters
+            ? 'Probá sacando alguno, o buscando más lejos.'
+            : 'Probá con menos palabras o con la marca sola.'
+        }
+        action={
+          hasFilters ? { label: 'Borrar filtros', onPress: onClear } : undefined
+        }
+      />
+    );
+  }
+  return (
+    <View style={[styles.found, isPlaceholderData && styles.stale]}>
+      <View>
+        <Text variant="strong" accessibilityLiveRegion="polite">
+          {plural(total, 'producto', 'productos')}
+          {isPartial && ', entre los más vendidos'}
+        </Text>
+        <PlaceLine />
+      </View>
+      <Grid
+        items={items}
+        keyOf={keyOf}
+        min={310}
+        gap={space.s + 2}
+        render={(product) => (
+          <FoundRow product={product} showUnit={filters.sort === 'unit'} />
+        )}
+      />
+      {results.hasNextPage ? (
+        <View style={styles.more}>
+          <Button
+            kind="quiet"
+            label={
+              results.isFetchingNextPage
+                ? 'Buscando más…'
+                : `Ver más (quedan ${formatNumber(total - items.length)})`
+            }
+            disabled={results.isFetchingNextPage}
+            onPress={() => void results.fetchNextPage()}
+          />
+        </View>
+      ) : (
+        isPartial && (
+          <Text variant="small">
+            Son los que se venden en más lugares. Sumá un filtro para ver otros.
+          </Text>
+        )
+      )}
+    </View>
+  );
+}
+
+const keyOf = (product: FoundProduct) => product.id;
+
+// Antes de elegir nada: por dónde empezar
+function Start({
+  onIdea,
+  onChange,
+}: {
+  onIdea: (text: string) => void;
+  onChange: (change: Partial<Filters>) => void;
+}) {
   const recents = useRecents();
+  const themedStyles = useStyles();
   return (
     <>
-      <Ideas onIdea={onIdea} />
+      <Chips
+        label="Búsquedas de ejemplo"
+        options={IDEAS.map((idea) => ({ id: idea, label: idea }))}
+        selected=""
+        onSelect={onIdea}
+      />
+      <Section title="Elegí un rubro">
+        <View style={styles.pad}>
+          <Grid
+            items={DEPARTMENTS}
+            keyOf={({ id }) => id}
+            min={104}
+            gap={space.s + 2}
+            render={({ id, name, icon }) => (
+              <Press
+                accessibilityRole="link"
+                depth={0.95}
+                style={themedStyles.department}
+                onPress={() => onChange({ department: id })}
+              >
+                <Icon name={icon} size={30} />
+                <Text variant="small" color="ink" style={styles.center}>
+                  {name}
+                </Text>
+              </Press>
+            )}
+          />
+        </View>
+      </Section>
+      <Section title="O empezá por acá">
+        <View style={[styles.pad, styles.shortcuts]}>
+          <Button
+            kind="quiet"
+            icon="tag-outline"
+            label="Lo más rebajado"
+            onPress={() => onChange({ onlyOffers: true, sort: 'discount' })}
+          />
+          <Button
+            kind="quiet"
+            icon="trending-up"
+            label="Lo más vendido"
+            onPress={() => onChange({ sort: 'sold' })}
+          />
+        </View>
+      </Section>
       {recents.length > 0 && (
         <Section title="Lo que miraste">
-          <View style={styles.list}>
-            {recents.slice(0, 6).map((product) => (
-              <ProductRow key={product.id} product={product} />
-            ))}
+          <View style={styles.pad}>
+            <Grid
+              items={recents.slice(0, 6)}
+              keyOf={({ id }) => id}
+              min={300}
+              gap={space.s + 2}
+              render={(product) => <ProductRow product={product} />}
+            />
           </View>
         </Section>
       )}
@@ -90,82 +295,39 @@ function Start({ onIdea }: { onIdea: (text: string) => void }) {
   );
 }
 
-const Ideas = ({ onIdea }: { onIdea: (text: string) => void }) => (
-  <Chips
-    label="Búsquedas de ejemplo"
-    options={IDEAS.map((idea) => ({ id: idea, label: idea }))}
-    selected=""
-    onSelect={onIdea}
-  />
-);
-
-function Results({
-  search,
-  onIdea,
-}: {
-  search: string;
-  onIdea: (text: string) => void;
-}) {
-  const products = useQuery(searchQuery(search));
-  const { data: categories } = useQuery(categoriesQuery(search));
-  const { data, error, isPlaceholderData, refetch } = products;
-
-  if (error && !data) {
-    return <ErrorMessage error={error} onRetry={() => void refetch()} />;
-  }
-  if (!data) return <SkeletonRows />;
-  if (data.length === 0 && !categories?.length) {
-    return (
-      <>
-        <Message
-          icon="magnify-close"
-          title={`No encontramos “${search}”`}
-          detail="Probá con menos palabras o con la marca sola."
-        />
-        <Ideas onIdea={onIdea} />
-      </>
-    );
-  }
-  return (
-    <View style={isPlaceholderData && styles.stale}>
-      {categories && categories.length > 0 && (
-        <Section title="¿Cuál conviene?">
-          <Shelf
-            items={categories.slice(0, 5)}
-            keyOf={categoryKey}
-            width={92}
-            min={108}
-            render={(category) => <CategoryTile category={category} />}
-          />
-        </Section>
-      )}
-      <Section title="Dónde está más barato">
-        <View style={styles.grid}>
-          <Grid
-            items={data}
-            keyOf={productKey}
-            min={300}
-            gap={space.s + 2}
-            render={(product) => <ProductRow product={product} />}
-          />
-        </View>
-      </Section>
-    </View>
-  );
-}
-
-const categoryKey = (category: CategoryResult) => String(category.id);
-const productKey = (product: ProductResult) => product.id;
-
 const styles = StyleSheet.create({
-  field: { paddingHorizontal: space.l, paddingBottom: space.s },
+  field: { paddingHorizontal: space.l, paddingBottom: space.xs },
   scan: {
     width: TOUCH,
     height: TOUCH,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  list: { paddingHorizontal: space.l, gap: space.s + 2 },
-  grid: { paddingHorizontal: space.l },
+  columns: {
+    flexDirection: 'row',
+    gap: space.xl,
+    paddingHorizontal: space.l,
+    paddingTop: space.m,
+  },
+  results: { flex: 1, minWidth: 0 },
+  found: { padding: space.l, paddingTop: space.s, gap: space.m },
+  more: { alignItems: 'center', paddingTop: space.s },
+  pad: { paddingHorizontal: space.l },
+  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.m },
+  center: { textAlign: 'center' },
   stale: { opacity: 0.55 },
 });
+
+const useStyles = themed((colors, { isDark }) => ({
+  department: {
+    minHeight: 96,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.s,
+    padding: space.s,
+    borderRadius: radius.l,
+    borderWidth: isDark ? 1.5 : 0,
+    borderColor: colors.cardLine,
+    backgroundColor: colors.card,
+  },
+}));

@@ -59,6 +59,15 @@ describe('Buscador', () => {
     expect((await search(text))[0]).toBe(expected);
   });
 
+  it('la palabra entera va antes que una que solo empieza igual', async () => {
+    await db.query(`
+      INSERT INTO products (id, name) OVERRIDING SYSTEM VALUE
+        VALUES (11, 'Dover Pets soga');
+      INSERT INTO product_summaries (product_id, places, cents, usual_cents)
+        VALUES (11, 6, 1000, 1000)`);
+    expect(await search('dove')).toEqual([DOVE, 'Dover Pets soga']);
+  });
+
   it('lo que no existe no devuelve cualquier cosa', async () => {
     expect(await search('zzkxwq')).toEqual([]);
   });

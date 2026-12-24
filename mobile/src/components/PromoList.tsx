@@ -10,6 +10,7 @@ import {
   promoLimits,
 } from '@/lib/promos';
 import { fonts, radius, space, themed, useColors } from '@/theme';
+import { LogoRow } from './BrandLogo';
 import { Button } from './Button';
 import { Card } from './Card';
 import { Icon } from './Icon';
@@ -121,6 +122,9 @@ export function PromoRow({
       <View style={styles.text}>
         {hasIssuer && (
           <View style={styles.issuer}>
+            {promo.issuers.length > 0 && (
+              <LogoRow names={promo.issuers} size={30} max={4} />
+            )}
             <Text variant="strong" style={styles.name}>
               {promoIssuers(promo)}
             </Text>
@@ -133,6 +137,7 @@ export function PromoRow({
             )}
           </View>
         )}
+        {!hasIssuer && <LogoRow names={shops} size={34} max={6} />}
         <Text
           variant={hasIssuer ? 'small' : 'strong'}
           color={hasIssuer ? 'soft' : 'ink'}

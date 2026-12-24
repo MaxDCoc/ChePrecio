@@ -1,9 +1,11 @@
 import {
+  infiniteQueryOptions,
   keepPreviousData,
   queryOptions,
   QueryClient,
 } from '@tanstack/react-query';
 import type { Place } from '@/lib/place';
+import { type Filters, toParams } from '@/lib/search';
 import { ApiError, get } from './client';
 import type {
   BasketShop,
@@ -15,6 +17,8 @@ import type {
   ProductDetail,
   ProductOffers,
   ProductResult,
+  SearchOptions,
+  SearchPage,
   ShopBrand,
 } from './types';
 
@@ -93,6 +97,34 @@ export const comparisonQuery = (
       ),
     placeholderData: keepPreviousData,
   });
+
+// La búsqueda avanzada, de a páginas
+export const foundQuery = (filters: Filters, place: Place) => {
+  const params = { ...toParams(filters), ...near(place) };
+  return infiniteQueryOptions({
+    queryKey: ['found', params],
+    queryFn: ({ pageParam, signal }) =>
+      get<SearchPage>('/search', { ...params, page: pageParam }, signal),
+    initialPageParam: 1,
+    getNextPageParam: ({ total }, pages) =>
+      pages.reduce((sum, { items }) => sum + items.length, 0) < total
+        ? pages.length + 1
+        : undefined,
+    placeholderData: keepPreviousData,
+  });
+};
+
+// Con qué se puede seguir filtrando
+export const searchOptionsQuery = (filters: Filters) => {
+  const { search, department, categories, brands } = toParams(filters);
+  const params = { search, department, categories, brands };
+  return queryOptions({
+    queryKey: ['search-options', params],
+    queryFn: ({ signal }) =>
+      get<SearchOptions>('/search/options', params, signal),
+    placeholderData: keepPreviousData,
+  });
+};
 
 // Lo más rebajado, cerca y online. Con "chainIds", solo en esos locales.
 export const dealsQuery = (place: Place, chainIds?: number[]) => {

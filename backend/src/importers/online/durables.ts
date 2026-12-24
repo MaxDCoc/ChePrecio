@@ -1,4 +1,6 @@
 // src/importers/online/durables.ts
+import { plainText } from '../shared/text';
+
 export type CategoryKind = 'consumable' | 'durable';
 
 interface Device {
@@ -228,13 +230,6 @@ export function checkDevice(category: string, name: string): DeviceCheck {
   const [subject] = text.split(/ (?:para|p) /);
   const device = DEVICES.find((one) => one.name === category);
   return device?.words.test(subject) ? 'device' : 'something else';
-}
-
-function plainText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 }
 
 // ¿Es algo que se consume o algo que dura? Lo dice la sección de la tienda.

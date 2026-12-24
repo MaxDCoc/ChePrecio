@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Offer, Promotion } from '@/api/types';
-import { brandColor } from '@/lib/brands';
 import {
   formatAddress,
   formatDistance,
@@ -16,6 +15,7 @@ import {
   summarizeOffer,
 } from '@/lib/promos';
 import { fonts, space, themed } from '@/theme';
+import { BrandLogo } from './BrandLogo';
 import { Icon } from './Icon';
 import { Press } from './Press';
 import { Text } from './Text';
@@ -65,13 +65,7 @@ export const OfferRow = memo(function OfferRow({
       style={styles.row}
       onPress={() => openOffer(offer)}
     >
-      <View style={[base.dot, { backgroundColor: brandColor(offer.chain) }]}>
-        <Icon
-          name={offer.isOnline ? 'web' : 'storefront-outline'}
-          size={19}
-          color="plate"
-        />
-      </View>
+      <BrandLogo name={offer.chain} size={42} />
       <View style={base.text}>
         <Text variant="strong">{offer.chain}</Text>
         <Text variant="small">{place}</Text>
@@ -128,13 +122,6 @@ function ClubOffer({ offer }: { offer: Offer }) {
 }
 
 const base = StyleSheet.create({
-  dot: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   text: { flex: 1, gap: 2 },
   bold: { fontFamily: fonts.textBold },
   price: { alignItems: 'flex-end' },

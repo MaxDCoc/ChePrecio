@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { dealsQuery } from '@/api/queries';
 import type { Deal } from '@/api/types';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chips } from '@/components/Chips';
@@ -46,7 +47,11 @@ export default function DealsScreen() {
           label="De qué local"
           options={[
             { id: ALL, label: 'Todos' },
-            ...options.map(({ name }) => ({ id: name, label: name })),
+            ...options.map(({ name }) => ({
+              id: name,
+              label: name,
+              picture: <BrandLogo name={name} size={28} />,
+            })),
           ]}
           selected={local}
           onSelect={(name) => router.setParams({ local: name })}

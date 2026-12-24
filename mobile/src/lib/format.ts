@@ -128,6 +128,12 @@ export function unitPrice(
   return `${formatMoney(Math.round((cents * perBase) / amount))} ${UNIT_NAMES[base]}`;
 }
 
+export type UnitKey = keyof typeof BASES;
+
+// Lo mismo, si ya viene calculado
+export const perUnit = (cents: number, unit: UnitKey) =>
+  `${formatMoney(cents)} ${UNIT_NAMES[BASES[unit][0]]}`;
+
 // "500 g", "1,5 l", "12 unidades"
 export function formatContent(
   amount: number,
