@@ -93,6 +93,22 @@ describe('Esquema de la base', () => {
     expect(rows.every((r) => r.rowsecurity)).toBe(true);
   });
 
+  // Los precios de un producto están repartidos por toda la tabla: ir a buscar
+  // cada uno hacía tardar segundos la primera búsqueda de una palabra
+  it('los precios de un producto se leen sin ir a la tabla', async () => {
+    const runner = db.createQueryRunner();
+    await runner.query('SET enable_seqscan = off');
+    await runner.query('SET enable_bitmapscan = off');
+    const plan = (await runner.query(`
+      EXPLAIN SELECT group_id, list_cents, final_cents, offer_cents, offer_text
+      FROM current_prices WHERE product_id = 1`)) as Row[];
+    await runner.query('RESET ALL');
+    await runner.release();
+    expect(plan[0]['QUERY PLAN']).toContain(
+      'Index Only Scan using prices_current',
+    );
+  });
+
   it('las entidades y la base coinciden', async () => {
     const pending = await db.driver.createSchemaBuilder().log();
     expect(pending.upQueries.map((q) => q.query)).toEqual([]);

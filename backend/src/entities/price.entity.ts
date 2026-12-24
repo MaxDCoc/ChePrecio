@@ -18,10 +18,9 @@ import { StoreGroup } from './store-group.entity';
 // cambiaron: una sucursal tiene su precio vigente desde valid_from o desde
 // el día siguiente a su último precio cerrado, lo que sea más nuevo.
 @Entity('prices')
-@Index('prices_current', ['productId', 'groupId', 'sourceId'], {
-  unique: true,
-  where: 'valid_to IS NULL',
-})
+// Trae el precio adentro (INCLUDE), que TypeORM no sabe escribir: está en la
+// migración FasterPrices
+@Index('prices_current', { synchronize: false })
 @Index('prices_history', ['productId', 'validFrom'], {
   where: 'valid_to IS NOT NULL',
 })

@@ -1,9 +1,11 @@
 // src/monitor/run.ts
 // Uso: npm run db:check
 // Consulta la base como lo haría la app. Corre cuatro veces por día desde
-// GitHub (.github/workflows/base-de-datos.yml) para que Supabase no la pause.
+// GitHub (.github/workflows/base-de-datos.yml) para que Supabase no la pause,
+// y de paso deja en memoria lo que usa la búsqueda.
 // Si algo anda mal termina con error, y GitHub avisa.
 import { connect } from '../importers/shared/database';
+import { warmSearch } from '../importers/shared/speed';
 import { getDatabaseStatus } from './database-status';
 
 const ATTEMPTS = 3;
@@ -13,6 +15,7 @@ async function check(): Promise<void> {
   const db = await connect();
   try {
     const status = await getDatabaseStatus(db);
+    await warmSearch(db);
     console.log(`${status.prices} precios vigentes, ${status.sizeMb} MB`);
     for (const { source, date } of status.lastImports) {
       console.log(`  ${source}: datos del ${date}`);

@@ -13,6 +13,7 @@ import { DeliveryAreas1798120000000 } from '../src/migrations/1798120000000-Deli
 import { PromoAudience1798130000000 } from '../src/migrations/1798130000000-PromoAudience';
 import { Departments1798140000000 } from '../src/migrations/1798140000000-Departments';
 import { Accounts1798150000000 } from '../src/migrations/1798150000000-Accounts';
+import { FasterPrices1798160000000 } from '../src/migrations/1798160000000-FasterPrices';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -48,6 +49,7 @@ export async function createTestDatabase(options = { migrate: true }) {
       PromoAudience1798130000000,
       Departments1798140000000,
       Accounts1798150000000,
+      FasterPrices1798160000000,
     ],
   });
   await db.initialize();
