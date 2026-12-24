@@ -22,6 +22,34 @@ export interface CategoryResult {
   name: string;
   kind: CategoryKind;
   products: number;
+  // La foto del producto que se vende en más lugares
+  imageUrl: string | null;
+}
+
+// Un producto rebajado, en el lugar más barato de los que quedan cerca
+export interface Deal {
+  id: string;
+  name: string;
+  brand: string | null;
+  imageUrl: string;
+  cents: number;
+  // Lo que sale normalmente
+  wasCents: number;
+  percent: number;
+  chain: string;
+  isOnline: boolean;
+  address: string | null;
+  locality: string | null;
+  km: number | null;
+}
+
+// Una marca de locales. Carrefour son cuatro cadenas en la base (Express,
+// Market, Maxi e Hipermercado), pero para la gente es una sola.
+export interface ShopBrand {
+  name: string;
+  chainIds: number[];
+  branches: number;
+  isOnline: boolean;
 }
 
 export interface ProductDetail extends Omit<ProductResult, 'cents'> {
@@ -70,6 +98,12 @@ export interface Promotion {
   channel: 'store' | 'online' | 'both';
   url: string | null;
   issuers: string[];
+}
+
+// Las promos de hoy de un banco o billetera, de la mejor a la peor
+export interface IssuerPromotions {
+  issuer: string;
+  promotions: (Promotion & { shops: string[] })[];
 }
 
 export interface ProductOffers {

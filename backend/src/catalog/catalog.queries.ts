@@ -93,7 +93,46 @@ export const PRODUCT_OFFERS = `
   )
   SELECT * FROM offers ORDER BY cents, km NULLS LAST, chain LIMIT 60`;
 
-// $1: cadenas; $2: fecha. Las promos sin cadena valen en "comercios
+// Lo más rebajado de cada categoría, para que no salgan treinta shampoos.
+// $1: cadenas, o vacío para todas
+export const DEALS = `
+  WITH nearby AS MATERIALIZED (${NEARBY_STORES}), nearby_groups AS (
+    SELECT DISTINCT ON (g.id) g.id, n.chain_id, n.is_online, n.address,
+      n.locality, n.km
+    FROM (SELECT DISTINCT group_id FROM deals) d
+    JOIN store_groups g ON g.id = d.group_id
+    CROSS JOIN unnest(g.store_ids) AS store (id)
+    JOIN nearby n ON n.id = store.id
+    WHERE (n.is_online OR n.km <= $4::float8)
+      AND ($1::int[] IS NULL OR n.chain_id = ANY ($1::int[]))
+    ORDER BY g.id, n.km
+  ), best AS (
+    SELECT DISTINCT ON (p.category_id)
+      p.id, p.name, p.brand_id, p.image_url, s.places, d.cents, d.was_cents,
+      d.percent, g.chain_id, g.is_online, g.address, g.locality, g.km
+    FROM deals d
+    JOIN nearby_groups g ON g.id = d.group_id
+    JOIN products p ON p.id = d.product_id
+    JOIN product_summaries s ON s.product_id = p.id
+    ORDER BY p.category_id, d.percent DESC, s.places DESC, p.id, g.km
+  )
+  SELECT x.id, x.name, b.name AS brand, x.image_url AS "imageUrl",
+    x.cents::float8 AS cents, x.was_cents::float8 AS "wasCents", x.percent,
+    h.name AS chain, x.is_online AS "isOnline", x.address, x.locality,
+    round(x.km::numeric, 1)::float8 AS km
+  FROM best x
+  JOIN chains h ON h.id = x.chain_id
+  LEFT JOIN brands b ON b.id = x.brand_id
+  ORDER BY x.percent DESC, x.places DESC, x.id
+  LIMIT 30`;
+
+export const CHAINS = `
+  SELECT h.id, h.name, bool_or(s.is_online) AS "isOnline",
+    (count(*) FILTER (WHERE NOT s.is_online))::int AS branches
+  FROM chains h JOIN stores s ON s.chain_id = h.id
+  GROUP BY h.id ORDER BY h.id`;
+
+// $1: cadenas, o vacío para todas; $2: fecha. Las promos sin cadena valen en "comercios
 // adheridos", sin decir cuáles: no salen.
 export const PROMOTIONS = `
   SELECT p.id, array_agg(DISTINCT pc.chain_id) AS "chainIds", p.title,
@@ -107,16 +146,21 @@ export const PROMOTIONS = `
   JOIN promotion_chains pc ON pc.promotion_id = p.id
   LEFT JOIN promotion_payment_methods pm ON pm.promotion_id = p.id
   LEFT JOIN payment_methods m ON m.id = pm.payment_method_id
-  WHERE pc.chain_id = ANY ($1::int[])
+  WHERE ($1::int[] IS NULL OR pc.chain_id = ANY ($1::int[]))
     AND extract(isodow FROM $2::date) = ANY (p.weekdays)
     AND (p.valid_from IS NULL OR p.valid_from <= $2::date)
     AND (p.valid_to IS NULL OR p.valid_to >= $2::date)
   GROUP BY p.id
   ORDER BY p.percent_off DESC NULLS LAST, p.installments DESC NULLS LAST, p.id`;
 
+const CATEGORY_PHOTO = `(array_agg(p.image_url ORDER BY s.places DESC, p.id)
+    FILTER (WHERE p.image_url IS NOT NULL AND NOT p.category_is_estimated)
+  )[1] AS "imageUrl"`;
+
 // $1: las palabras buscadas, cada una entre %
 export const SEARCH_CATEGORIES = `
-  SELECT c.id, c.name, c.kind, count(*)::int AS products
+  SELECT c.id, c.name, c.kind, count(*)::int AS products,
+    ${CATEGORY_PHOTO}
   FROM categories c
   JOIN products p ON p.category_id = c.id
   JOIN product_summaries s ON s.product_id = p.id
@@ -151,7 +195,8 @@ export const FEATURED = [
 
 // $1: los nombres, en orden
 export const FEATURED_CATEGORIES = `
-  SELECT c.id, c.name, c.kind, count(*)::int AS products
+  SELECT c.id, c.name, c.kind, count(*)::int AS products,
+    ${CATEGORY_PHOTO}
   FROM categories c
   JOIN products p ON p.category_id = c.id
   JOIN product_summaries s ON s.product_id = p.id

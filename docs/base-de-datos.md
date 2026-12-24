@@ -14,6 +14,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `prices` | El precio de un producto en un grupo de sucursales. Vigente si `valid_to` está vacío; si no, es historial (un mes) |
 | `current_prices` | Vista con los precios vigentes, lista para usar (ver abajo) |
 | `product_summaries` | En cuántos lugares se vende cada producto, desde qué precio y cuál es el normal. Se calcula al final de cada carga, para que buscar sea instantáneo |
+| `deals` | Lo que está rebajado de verdad en cada grupo de sucursales. Se calcula al final de cada carga, para el inicio de la app |
 | `promotions` | Promos de medios de pago. `promotion_chains` y `promotion_payment_methods` dicen dónde y con qué |
 | `payment_methods` | Bancos, tarjetas y billeteras |
 | `lifespans` | Años de vida útil por categoría y, a veces, por marca |
@@ -32,6 +33,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 
 - De una sucursal hay que mostrar la dirección. El nombre que manda el SEPA es interno y confunde: "454 - PARQUE CHACABUCO" queda en Sarmiento 814, en el centro. Para saber dónde está, valen `lat` y `lng`: la provincia de algunas sucursales viene mal.
 - Las tiendas a veces publican precios mal cargados. El backend ignora los que están a menos del 25% de lo normal para ese producto (`product_summaries.usual_cents`). Al comparar por kilo o por litro hace lo mismo con la categoría: así no gana una caja de 20 cargada con el precio de un paquete.
+- Una oferta se mide contra lo más bajo entre el precio de lista y lo que el producto sale normalmente (`deals.was_cents`): así no cuenta un "antes" inflado. Tiene que bajar 25% y mil pesos o más, y no pedir nada a cambio. "2do al 50%" no entra.
 - La vida útil es un promedio, salvo que `isBrandData` diga que es de la marca. Hay que aclararlo en pantalla, con la fuente.
 - Los años de dos marcas solo se comparan si salen del mismo estudio. Si hay datos por marca, las que no tienen usan el promedio de ese estudio, no el de otro: si no, un celular de marca desconocida (5,1 años según la ONU) le ganaría a un Samsung (3,9 según PROMPT).
 - Lo que dura se compara entre tamaños parecidos: un televisor de 32" siempre sale menos por año que uno de 65". El tamaño se lee del nombre (`sizes.ts`).
@@ -48,6 +50,9 @@ Lo resuelve el backend, en `backend/src/catalog`. Las consultas están en `catal
 | `GET /api/products/barcode/7790387013627` | El producto de ese código de barras |
 | `GET /api/products/918` | Un producto |
 | `GET /api/products/918/offers?lat=-34.6&lng=-58.4&km=5` | **¿Dónde está más barato?** Sucursales a esa distancia, tiendas online y promos de hoy. Sin ubicación, solo online |
+| `GET /api/deals?lat=…&lng=…&km=5` | Lo más rebajado de cada categoría, cerca y online. Con `chains=1,2,3`, solo en esas cadenas |
+| `GET /api/shops` | Los locales. Los formatos de una misma marca (Carrefour Express, Market…) van juntos |
+| `GET /api/promotions/today` | Con qué conviene pagar hoy, por banco o billetera |
 | `GET /api/categories` | Las categorías para empezar a comparar. Con `?search=`, las que coinciden |
 | `GET /api/categories/289/comparison?lat=…&lng=…&km=5` | **¿Cuál me conviene?** Por kilo o litro si se consume; por año de uso si dura |
 
@@ -61,7 +66,7 @@ Casi todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos 
 
 | Pipeline | Cuándo | Qué hace |
 | --- | --- | --- |
-| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online, Cuenta DNI y categorías estimadas |
+| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online, Cuenta DNI, marcas mal cargadas y categorías estimadas |
 | [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y de puntajes de durabilidad, y anota en un issue los estudios nuevos que encuentra |
 | [Monitor de la base](../.github/workflows/base-de-datos.yml) | Cuatro veces por día | Evita que Supabase la pause. Avisa si no responde, si se está llenando o si una fuente dejó de actualizarse |
 | Copia de la base | Todas las noches | Corre en un repositorio privado, porque las copias tienen datos de usuarios |
@@ -91,6 +96,7 @@ Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican
 | `npm run import:online` | Tiendas online: precio, foto y categoría | 12 tiendas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |
+| `npm run correct:brands` | Corrige las marcas mal cargadas: si el nombre dice otra marca conocida, vale la del nombre | Los nombres ya cargados |
 | `npm run estimate:categories` | Deduce la categoría de los productos que ninguna tienda clasificó | Los nombres ya cargados |
 | `npm run find:studies` | Muestra estudios nuevos sobre vida útil. No carga nada | OpenAlex, Zenodo, Unión Europea |
 | `npm run db:check` | Dice si la base está bien, cuánto ocupa y si hay datos viejos | |

@@ -74,6 +74,13 @@ export class PlaceDto {
   km: number = 5;
 }
 
+export class DealsDto extends PlaceDto {
+  // Las ofertas de unas cadenas: "1,2,3"
+  @IsOptional()
+  @Matches(/^\d{1,9}(,\d{1,9}){0,19}$/)
+  chains?: string;
+}
+
 export class ComparisonDto extends PlaceDto {
   // El producto que se está mirando: sale siempre, con su puesto
   @IsOptional()

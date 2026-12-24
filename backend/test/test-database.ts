@@ -6,6 +6,7 @@ import { FullSchema1798030000000 } from '../src/migrations/1798030000000-FullSch
 import { DurabilityScores1798060000000 } from '../src/migrations/1798060000000-DurabilityScores';
 import { EstimatedCategories1798070000000 } from '../src/migrations/1798070000000-EstimatedCategories';
 import { ProductSummaries1798080000000 } from '../src/migrations/1798080000000-ProductSummaries';
+import { Deals1798090000000 } from '../src/migrations/1798090000000-Deals';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -34,6 +35,7 @@ export async function createTestDatabase(options = { migrate: true }) {
       DurabilityScores1798060000000,
       EstimatedCategories1798070000000,
       ProductSummaries1798080000000,
+      Deals1798090000000,
     ],
   });
   await db.initialize();

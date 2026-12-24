@@ -4,6 +4,7 @@ import {
   BarcodeDto,
   CategoryIdDto,
   ComparisonDto,
+  DealsDto,
   FindCategoriesDto,
   PlaceDto,
   ProductIdDto,
@@ -42,6 +43,26 @@ export class CatalogController {
   @Header(...CACHE)
   findOffers(@Param() { id }: ProductIdDto, @Query() place: PlaceDto) {
     return this.catalog.findOffers(id, place);
+  }
+
+  // Lo más rebajado, cerca y online
+  @Get('deals')
+  @Header(...CACHE)
+  findDeals(@Query() options: DealsDto) {
+    return this.catalog.findDeals(options);
+  }
+
+  @Get('shops')
+  @Header(...CACHE)
+  findShops() {
+    return this.catalog.findShops();
+  }
+
+  // Con qué conviene pagar hoy
+  @Get('promotions/today')
+  @Header(...CACHE)
+  findPromotions() {
+    return this.catalog.findPromotions();
   }
 
   // Sin búsqueda, las más vendidas

@@ -8,6 +8,7 @@ import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import { CatalogModule } from '../src/catalog/catalog.module';
 import { CatalogService } from '../src/catalog/catalog.service';
+import { refreshDeals } from '../src/importers/shared/deals';
 import { refreshSummaries } from '../src/importers/shared/summaries';
 import { createTestDatabase } from './test-database';
 
@@ -114,7 +115,52 @@ describe('Catálogo', () => {
       INSERT INTO promotion_chains VALUES (1, 1), (2, 1), (3, 1);
       INSERT INTO promotion_payment_methods VALUES (1, 1);
     `);
+    // Las ofertas: cuatro lugares venden todo a $ 10.000, y uno lo rebaja
+    await db.query(`
+      INSERT INTO categories (id, name, kind)
+        OVERRIDING SYSTEM VALUE VALUES
+        (5, 'Sartenes', 'durable'), (6, 'Vasos', 'durable');
+      INSERT INTO chains (id, name) OVERRIDING SYSTEM VALUE VALUES
+        (4, 'Carrefour Market'), (5, 'Carrefour Express');
+      INSERT INTO stores (id, chain_id, name, is_online, lat, lng)
+        OVERRIDING SYSTEM VALUE
+        SELECT 100 + n, 4, 'Market ' || n, false, -34.602, -58.402
+        FROM generate_series(1, 25) n;
+      INSERT INTO stores (id, chain_id, name, is_online, lat, lng)
+        OVERRIDING SYSTEM VALUE
+        VALUES (200, 5, 'Express', false, -31.5, -64.3);
+      INSERT INTO store_groups (id, fingerprint, store_ids)
+        OVERRIDING SYSTEM VALUE
+        SELECT 4, gen_random_uuid(), array_agg(100 + n)
+        FROM generate_series(1, 25) n;
+      INSERT INTO products (id, name, category_id, image_url)
+        OVERRIDING SYSTEM VALUE VALUES
+        (20, 'Sartén muy rebajada', 5, 'https://fotos.test/20.jpg'),
+        (21, 'Sartén menos rebajada', 5, 'https://fotos.test/21.jpg'),
+        (22, 'Vaso con un antes inflado', 6, 'https://fotos.test/22.jpg'),
+        (23, 'Vaso mal cargado', 6, 'https://fotos.test/23.jpg'),
+        (24, 'Vaso con condición', 6, 'https://fotos.test/24.jpg'),
+        (25, 'Vaso rebajado en Córdoba', 6, 'https://fotos.test/25.jpg'),
+        (26, 'Vaso rebajado sin foto', 6, NULL);
+      INSERT INTO prices (product_id, group_id, source_id, list_cents,
+          promo1_cents, promo1_text, valid_from)
+        SELECT p, g, 1, 1000000, NULL, NULL, '2026-12-23'
+        FROM generate_series(20, 26) p, generate_series(1, 4) g
+        WHERE g <> CASE p WHEN 25 THEN 2 ELSE 4 END;
+      INSERT INTO prices (product_id, group_id, source_id, list_cents,
+          promo1_cents, promo1_text, valid_from)
+        VALUES
+        (20, 4, 1, 1000000, 600000, 'Oferta', '2026-12-23'),
+        (21, 4, 1, 1000000, 700000, 'Oferta', '2026-12-23'),
+        (22, 4, 1, 3000000, 900000, 'Oferta', '2026-12-23'),
+        (23, 4, 1, 1000000, 200000, 'Oferta', '2026-12-23'),
+        (24, 4, 1, 1000000, 500000, '2do al 50%', '2026-12-23'),
+        (25, 2, 1, 1000000, 500000, 'Oferta', '2026-12-23'),
+        (26, 4, 1, 1000000, 500000, 'Oferta', '2026-12-23');
+      UPDATE products SET image_url = 'https://fotos.test/1.jpg' WHERE id = 1;
+    `);
     await refreshSummaries(db);
+    await refreshDeals(db);
 
     const module = await Test.createTestingModule({
       imports: [
@@ -308,6 +354,80 @@ describe('Catálogo', () => {
 
     it('avisa si la categoría no existe', () =>
       get('/api/categories/99/comparison', 404));
+  });
+
+  describe('el inicio', () => {
+    const deals = (query = '') =>
+      get<Row[]>(`/api/deals${query}`).then((rows) => rows.map((r) => r.id));
+
+    it('lo más rebajado de cada categoría, contra lo que sale normalmente', async () => {
+      // Afuera el "antes" inflado, el mal cargado, el que pide llevar dos, el
+      // que no tiene foto y el que está en otra provincia
+      expect(await get(`/api/deals?${HERE}`)).toMatchObject([
+        {
+          id: '20',
+          cents: 600000,
+          wasCents: 1000000,
+          percent: 40,
+          chain: 'Carrefour Market',
+          isOnline: false,
+          km: 0.3,
+        },
+      ]);
+      expect(await deals('?lat=-31.4&lng=-64.2')).toEqual(['25']);
+    });
+
+    it('las ofertas de unas cadenas, o solo online si no hay ubicación', async () => {
+      expect(await deals(`?${HERE}&chains=4,5`)).toEqual(['20']);
+      expect(await deals(`?${HERE}&chains=1`)).toEqual([]);
+      expect(await deals()).toEqual([]);
+      await get('/api/deals?chains=hola', 400);
+    });
+
+    it('una oferta que se termina desaparece', async () => {
+      const saved = () =>
+        db.query<Row[]>('SELECT * FROM deals ORDER BY product_id');
+      const before = await saved();
+      expect(before.map((row) => row.product_id)).toEqual(['20', '21', '25']);
+      await refreshDeals(db);
+      expect(await saved()).toEqual(before);
+
+      await db.query(
+        'UPDATE prices SET promo1_cents = NULL, promo1_text = NULL WHERE product_id = 21',
+      );
+      await refreshSummaries(db);
+      await refreshDeals(db);
+      expect(await saved()).toEqual(
+        before.filter((row) => row.product_id !== '21'),
+      );
+    });
+
+    it('los locales: las cadenas de una misma marca van juntas', async () => {
+      expect(await get('/api/shops')).toEqual([
+        { name: 'Carrefour', chainIds: [4, 5], branches: 26, isOnline: false },
+        { name: 'Vea', chainIds: [1], branches: 2, isOnline: false },
+        { name: 'Día', chainIds: [2], branches: 1, isOnline: false },
+        { name: 'Coto', chainIds: [3], branches: 0, isOnline: true },
+      ]);
+    });
+
+    it('con qué conviene pagar hoy, por banco', async () => {
+      const byIssuer = await app
+        .get(CatalogService)
+        .findPromotions('2026-12-23');
+      expect(byIssuer).toMatchObject([
+        {
+          issuer: 'Banco Nación',
+          promotions: [{ title: 'Miércoles 20%', shops: ['Vea'] }],
+        },
+      ]);
+      await get('/api/promotions/today');
+    });
+
+    it('las categorías traen la foto de su producto más vendido', async () => {
+      const [yerba] = await get<Row[]>('/api/categories');
+      expect(yerba.imageUrl).toBe('https://fotos.test/1.jpg');
+    });
   });
 
   it('categorías: las elegidas, en orden, o las que coinciden', async () => {

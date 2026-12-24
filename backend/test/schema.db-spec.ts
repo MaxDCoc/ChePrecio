@@ -10,6 +10,7 @@ const TABLES = [
   'brands',
   'categories',
   'chains',
+  'deals',
   'durability_scores',
   'failures',
   'import_runs',

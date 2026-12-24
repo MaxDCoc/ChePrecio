@@ -3,7 +3,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { ContentUnit } from '../entities';
 import { normalizeCode } from '../importers/shared/product-code';
-import { ALL_SIZES, type ComparisonDto, type PlaceDto } from './catalog.dto';
+import {
+  ALL_SIZES,
+  type ComparisonDto,
+  type DealsDto,
+  type PlaceDto,
+} from './catalog.dto';
 import * as queries from './catalog.queries';
 import type {
   CategoryKind,
@@ -11,14 +16,18 @@ import type {
   ComparedConsumable,
   ComparedDurable,
   Comparison,
+  Deal,
+  IssuerPromotions,
   Offer,
   ProductDetail,
   ProductOffers,
   ProductResult,
   Promotion,
   Repair,
+  ShopBrand,
 } from './catalog.types';
 import { toSearchWords } from './search-text';
+import { type ChainRow, groupByBrand } from './shops';
 import { findSizeRule } from './sizes';
 
 const UNIT_NAMES = { g: 'kg', ml: 'l', unit: 'unit', m: 'm' } as const;
@@ -75,6 +84,39 @@ export class CatalogService {
       date,
     ]);
     return { offers, promotions };
+  }
+
+  async findDeals({ chains, ...place }: DealsDto): Promise<Deal[]> {
+    return this.db.query<Deal[]>(queries.DEALS, [
+      chains?.split(',') ?? null,
+      ...toParams(place),
+    ]);
+  }
+
+  async findShops(): Promise<ShopBrand[]> {
+    return groupByBrand(await this.db.query<ChainRow[]>(queries.CHAINS));
+  }
+
+  async findPromotions(date = todayInArgentina()): Promise<IssuerPromotions[]> {
+    const [promotions, shops] = await Promise.all([
+      this.db.query<Promotion[]>(queries.PROMOTIONS, [null, date]),
+      this.findShops(),
+    ]);
+    // Vienen de la mejor a la peor: los bancos quedan en ese mismo orden
+    const byIssuer = new Map<string, IssuerPromotions>();
+    for (const promotion of promotions) {
+      const names = shops
+        .filter((shop) =>
+          shop.chainIds.some((id) => promotion.chainIds.includes(id)),
+        )
+        .map((shop) => shop.name);
+      for (const issuer of promotion.issuers) {
+        const found = byIssuer.get(issuer) ?? { issuer, promotions: [] };
+        found.promotions.push({ ...promotion, shops: names });
+        byIssuer.set(issuer, found);
+      }
+    }
+    return [...byIssuer.values()];
   }
 
   async findCategories(text?: string): Promise<CategoryResult[]> {

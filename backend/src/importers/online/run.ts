@@ -4,6 +4,7 @@
 import { parseArgs } from 'util';
 import { removeUnusedGroups } from '../shared/prices';
 import { runImporter } from '../shared/run-importer';
+import { refreshDeals } from '../shared/deals';
 import { refreshSummaries } from '../shared/summaries';
 import { fetchStores } from './fetch-stores';
 import { recordFailure, saveOnlineStore } from './online-importer';
@@ -34,4 +35,5 @@ runImporter(async (db, args) => {
   }
   await removeUnusedGroups(db);
   await refreshSummaries(db);
+  await refreshDeals(db);
 });
