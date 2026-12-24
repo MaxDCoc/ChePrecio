@@ -13,7 +13,9 @@ import type {
   Comparison,
   Deal,
   Department,
+  Experience,
   IssuerPromotions,
+  NamedItem,
   PaymentOptions,
   ProductDetail,
   ProductOffers,
@@ -173,6 +175,21 @@ export const basketQuery = (items: string, place: Place) =>
       get<BasketShop[]>('/basket', { items, ...near(place) }, signal),
     enabled: items !== '',
     placeholderData: keepPreviousData,
+  });
+
+// Lo que contó la gente de los que son de esa marca
+export const experienceQuery = (productId: string) =>
+  queryOptions({
+    queryKey: ['experience', productId],
+    queryFn: ({ signal }) =>
+      get<Experience>(`/products/${productId}/experience`, {}, signal),
+  });
+
+export const brandsQuery = (categoryId: number) =>
+  queryOptions({
+    queryKey: ['brands', categoryId],
+    queryFn: ({ signal }) =>
+      get<NamedItem[]>(`/categories/${categoryId}/brands`, {}, signal),
   });
 
 // Lo que ya se ve en la lista alcanza para abrir el producto al instante,

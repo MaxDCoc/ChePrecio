@@ -290,7 +290,7 @@ describe('Esquema de la base', () => {
     });
     const item = await insert('owned_items', {
       user_id: user,
-      product_id: product,
+      category_id: category,
       bought_on: '2026-01-01',
     });
     await insert('item_checks', { item_id: item, status: 'ok' });

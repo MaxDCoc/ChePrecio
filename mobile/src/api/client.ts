@@ -24,7 +24,7 @@ export class ApiError extends Error {
 type Params = Record<string, string | number | null | undefined>;
 
 interface Options {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   params?: Params;
   // Un FormData viaja como está; lo demás, como JSON
   body?: object;

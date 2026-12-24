@@ -38,6 +38,7 @@ export async function startTestApp(env: Record<string, string> = {}) {
   await app.init();
 
   return {
+    app,
     db: database.db,
     auth,
     // Sin id, alguien que no ingresó

@@ -102,6 +102,12 @@ export default function ProfileScreen() {
             onPress={() => router.navigate('/lista')}
           />
           <MenuRow
+            icon="calendar-clock"
+            title="Mis cosas"
+            detail="Cuánto te duró cada una"
+            onPress={() => router.navigate('/cosas')}
+          />
+          <MenuRow
             icon="bell-outline"
             title="Avisos de precio"
             detail={

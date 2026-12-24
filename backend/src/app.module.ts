@@ -11,6 +11,7 @@ import { AccountModule } from './account/account.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { AiModule } from './ai/ai.module';
 import { CatalogModule } from './catalog/catalog.module';
+import { ItemsModule } from './items/items.module';
 import { databaseSsl } from './config/database-ssl';
 
 @Module({
@@ -42,6 +43,7 @@ import { databaseSsl } from './config/database-ssl';
     SupabaseModule,
     AiModule,
     CatalogModule,
+    ItemsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

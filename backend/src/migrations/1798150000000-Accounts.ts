@@ -1,6 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-// Las cuentas: lo que cada uno eligió, y en qué fechas solo se sabe el año.
+// Las cuentas: lo que cada uno eligió, y lo que tiene o tuvo en su casa. Lo que
+// duró muchos años casi nunca sigue en venta: alcanza con saber qué era y, si
+// se acuerda, la marca.
 // El mail deja de copiarse acá: ya lo guarda Supabase con la contraseña, y
 // menos copias de un dato personal es mejor.
 export class Accounts1798150000000 implements MigrationInterface {
@@ -20,11 +22,25 @@ export class Accounts1798150000000 implements MigrationInterface {
     );
     await queryRunner.query(`
       ALTER TABLE owned_items
-        ADD COLUMN only_years boolean NOT NULL DEFAULT false`);
+        ALTER COLUMN product_id DROP NOT NULL,
+        ADD COLUMN category_id integer NOT NULL,
+        ADD COLUMN brand_id integer,
+        ADD CONSTRAINT owned_items_category_id_fkey
+          FOREIGN KEY (category_id) REFERENCES categories (id),
+        ADD CONSTRAINT owned_items_brand_id_fkey
+          FOREIGN KEY (brand_id) REFERENCES brands (id)`);
+    await queryRunner.query(`
+      CREATE INDEX owned_items_category
+        ON owned_items (category_id, brand_id)`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query('ALTER TABLE owned_items DROP COLUMN only_years');
+    await queryRunner.query('DELETE FROM owned_items WHERE product_id IS NULL');
+    await queryRunner.query(`
+      ALTER TABLE owned_items
+        DROP COLUMN brand_id,
+        DROP COLUMN category_id,
+        ALTER COLUMN product_id SET NOT NULL`);
     await queryRunner.query('DROP TABLE user_settings');
     await queryRunner.query(`
       ALTER TABLE users ADD COLUMN email text NOT NULL DEFAULT ''`);

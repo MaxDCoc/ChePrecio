@@ -14,6 +14,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ComparisonNotes, perOf, Repairs } from '@/components/ComparisonParts';
 import { ComparisonRow, toItems } from '@/components/ComparisonRow';
+import { ExperienceCard } from '@/components/ExperienceCard';
 import { ErrorMessage } from '@/components/Message';
 import { OffersSection } from '@/components/OffersSection';
 import { Page } from '@/components/Page';
@@ -67,6 +68,9 @@ export default function ProductScreen() {
   const others = product && comparison.data && (
     <Others product={product} data={comparison.data} />
   );
+  const experience = product?.category?.kind === 'durable' && (
+    <ExperienceCard product={product} />
+  );
   return (
     <Page
       onRefresh={() => queryClient.invalidateQueries()}
@@ -105,10 +109,12 @@ export default function ProductScreen() {
             <BetterChoice alternative={verdict.alternative} />
           )}
           {isWide && others}
+          {isWide && experience}
         </View>
         <View style={[styles.column, isWide && styles.right]}>
           <OffersSection query={offers} product={product} />
           {!isWide && others}
+          {!isWide && experience}
         </View>
       </View>
     </Page>

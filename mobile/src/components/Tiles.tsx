@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import { memo } from 'react';
+import { type ComponentProps, memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   comparisonQuery,
@@ -80,15 +80,12 @@ export function BankTile({
 }
 
 export function CategoryTile({ category }: { category: CategoryResult }) {
-  const styles = useStyles();
   const place = usePlace();
   return (
-    <Press
+    <CategoryPlate
+      category={category}
       accessibilityRole="link"
-      accessibilityLabel={category.name}
       accessibilityHint="Compara cuál conviene"
-      depth={0.94}
-      style={base.category}
       onPressIn={() =>
         void queryClient.prefetchQuery(comparisonQuery(category.id, place))
       }
@@ -98,6 +95,25 @@ export function CategoryTile({ category }: { category: CategoryResult }) {
           params: { id: String(category.id), name: category.name },
         })
       }
+    />
+  );
+}
+
+// La foto y el nombre de una categoría, para lo que haga falta tocarla
+export function CategoryPlate({
+  category,
+  ...press
+}: { category: CategoryResult } & Omit<
+  ComponentProps<typeof Press>,
+  'children' | 'style'
+>) {
+  const styles = useStyles();
+  return (
+    <Press
+      accessibilityLabel={category.name}
+      depth={0.94}
+      style={base.category}
+      {...press}
     >
       <View style={styles.plate}>
         {category.imageUrl ? (

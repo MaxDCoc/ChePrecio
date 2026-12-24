@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, type TextInput, View } from 'react-native';
 import { confirmCode, signIn, signUp } from '@/account';
@@ -24,7 +24,7 @@ const REASONS: [IconName, string][] = [
 ];
 
 export default function SignInScreen() {
-  const params = useLocalSearchParams<{ modo?: Mode }>();
+  const params = useLocalSearchParams<{ modo?: Mode; volver?: string }>();
   const [mode, setMode] = useState<Mode>(params.modo ?? 'registro');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,7 +37,12 @@ export default function SignInScreen() {
 
   const enter = () => {
     success();
-    if (isNew) router.replace('/bienvenida');
+    // Venía a hacer algo puntual: esa pantalla quedó abierta debajo. Si se
+    // recargó la página ya no está, y se abre de nuevo.
+    if (params.volver?.startsWith('/')) {
+      if (router.canGoBack()) router.back();
+      else router.replace(params.volver as Href);
+    } else if (isNew) router.replace('/bienvenida');
     else goBack();
   };
   const send = () => {
