@@ -37,6 +37,12 @@ export class AccountService {
   async remove(userId: string): Promise<void> {
     const hasAuthTable = await this.findAuthTable();
     await this.db.transaction(async (manager) => {
+      // Las fotos quedan sin nombre: siguen contando para el máximo del día. Si
+      // no, con borrar la cuenta alcanzaría para saltearlo.
+      await manager.query(
+        'UPDATE scans SET user_id = NULL WHERE user_id = $1',
+        [userId],
+      );
       await manager.query('DELETE FROM users WHERE id = $1', [userId]);
       if (hasAuthTable) {
         await manager.query('DELETE FROM auth.users WHERE id = $1', [userId]);

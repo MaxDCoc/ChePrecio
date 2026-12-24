@@ -43,9 +43,9 @@ it('números, distancias, años y cantidades', () => {
   expect(formatNumber(2279)).toBe('2.279');
   expect(formatNumber(999)).toBe('999');
   expect(formatDistance(0.04)).toBe('a menos de 100 m');
-  expect(formatDistance(0.6)).toBe('a 600 m');
-  expect(formatDistance(2.8)).toBe('a 2,8 km');
-  expect(formatDistance(12.4)).toBe('a 12 km');
+  expect(formatDistance(0.6)).toBe('a\u00a0600\u00a0m');
+  expect(formatDistance(2.8)).toBe('a\u00a02,8\u00a0km');
+  expect(formatDistance(12.4)).toBe('a\u00a012\u00a0km');
   expect(formatYears(11)).toBe('11 años');
   expect(formatYears(9.6)).toBe('9,6 años');
   expect(plural(1, 'lugar', 'lugares')).toBe('1 lugar');

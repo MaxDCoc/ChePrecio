@@ -45,8 +45,7 @@ export default function SignInScreen() {
     // Venía a hacer algo puntual: esa pantalla quedó abierta debajo. Si se
     // recargó la página ya no está, y se abre de nuevo.
     if (params.volver?.startsWith('/')) {
-      if (router.canGoBack()) router.back();
-      else router.replace(params.volver as Href);
+      router.dismissTo(params.volver as Href);
     } else if (isNew) router.replace('/bienvenida');
     else goBack();
   };

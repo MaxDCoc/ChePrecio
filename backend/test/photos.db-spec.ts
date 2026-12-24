@@ -144,6 +144,9 @@ describe('Reconocer por foto', () => {
     // Nueve entre todos
     expect(await results(LEO, 4)).toEqual([200, 200, 200, 200]);
     expect(await results(EVA, 2)).toEqual([200, 429]);
+    // Borrar la cuenta y volver a crearla no devuelve lugar
+    await server.as(ANA).delete('/api/me').expect(204);
+    await send(ANA).expect(429);
     // Las de ayer no cuentan
     await server.db.query(
       `UPDATE scans SET scanned_at = now() - interval '1 day'`,

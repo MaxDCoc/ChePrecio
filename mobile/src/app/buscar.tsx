@@ -149,6 +149,7 @@ function Results({
   filters: Filters;
   onClear: () => void;
 }) {
+  const isWide = useIsWide();
   const { data, error, isPlaceholderData, refetch } = results;
   if (error && !data) {
     return <ErrorMessage error={error} onRetry={() => void refetch()} />;
@@ -178,7 +179,13 @@ function Results({
     );
   }
   return (
-    <View style={[styles.found, isPlaceholderData && styles.stale]}>
+    <View
+      style={[
+        styles.found,
+        isWide && styles.foundWide,
+        isPlaceholderData && styles.stale,
+      ]}
+    >
       <View>
         <Text variant="strong" accessibilityLiveRegion="polite">
           {plural(total, 'producto', 'productos')}
@@ -311,6 +318,8 @@ const styles = StyleSheet.create({
   },
   results: { flex: 1, minWidth: 0 },
   found: { padding: space.l, paddingTop: space.s, gap: space.m },
+  // Al ras del orden y de los filtros
+  foundWide: { paddingHorizontal: 0 },
   more: { alignItems: 'center', paddingTop: space.s },
   pad: { paddingHorizontal: space.l },
   shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.m },

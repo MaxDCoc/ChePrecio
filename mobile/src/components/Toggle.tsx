@@ -44,7 +44,7 @@ const useStyles = themed((colors) => ({
   touch: { minHeight: TOUCH, justifyContent: 'center' },
   chip: {
     minHeight: 38,
-    maxWidth: 230,
+    maxWidth: 252,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,

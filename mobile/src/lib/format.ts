@@ -11,11 +11,11 @@ export function formatNumber(value: number, decimals = 0): string {
   return rest ? `${grouped},${rest}` : grouped;
 }
 
-// "a 600 m", "a 1,2 km"
+// "a 600 m", "a 1,2 km". Con espacios que no se cortan al final del renglón.
 export function formatDistance(km: number): string {
   if (km < 0.1) return 'a menos de 100 m';
-  if (km < 1) return `a ${Math.round(km * 10) * 100} m`;
-  return `a ${formatNumber(km, km < 10 ? 1 : 0)} km`;
+  if (km < 1) return `a\u00a0${Math.round(km * 10) * 100}\u00a0m`;
+  return `a\u00a0${formatNumber(km, km < 10 ? 1 : 0)}\u00a0km`;
 }
 
 // "10,7 años", "9 años"

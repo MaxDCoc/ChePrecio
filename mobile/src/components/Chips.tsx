@@ -94,7 +94,8 @@ export function Chips<T extends string | number>({
 const base = StyleSheet.create({
   scroll: { flexGrow: 0 },
   chips: { flexDirection: 'row', gap: space.s },
-  wrap: { flexWrap: 'wrap' },
+  // La zona para tocar ya separa un renglón del otro
+  wrap: { flexWrap: 'wrap', rowGap: 2 },
   touch: { minHeight: TOUCH, justifyContent: 'center' },
   withPicture: { paddingLeft: 5 },
 });
