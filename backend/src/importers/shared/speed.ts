@@ -1,17 +1,22 @@
 // src/importers/shared/speed.ts
 import type { Database } from './database';
 
-// Lo que lee la búsqueda. Entra en la memoria de la base (224 MB).
+// Lo que leen la búsqueda y el inicio: unos 200 MB, casi toda la memoria de la
+// base. Lo que entra primero es lo primero que se saca si falta lugar, así que
+// al final van las sucursales, que se leen en todas las búsquedas.
 const SEARCHED = [
+  'deals_pkey',
+  'deals',
+  'products_pkey',
+  'products_brand',
+  'product_summaries_pkey',
+  'product_summaries',
+  'products',
+  'products_name_search',
+  'prices_current',
   'store_groups_pkey',
   'store_groups_stores',
   'store_groups',
-  'products_brand',
-  'products_name_search',
-  'products',
-  'product_summaries_pkey',
-  'product_summaries',
-  'prices_current',
 ];
 
 // Ordena los precios después de una carga. Sin esto, el índice tiene que
@@ -23,8 +28,7 @@ export async function tidyPrices(db: Database): Promise<void> {
 // Deja en memoria lo que usa la búsqueda. Si no, la primera persona que busca
 // una palabra espera a que se lea del disco.
 export async function warmSearch(db: Database): Promise<void> {
-  await db.query(
-    'SELECT pg_prewarm(name::regclass) FROM unnest($1::text[]) AS name',
-    [SEARCHED],
-  );
+  for (const name of SEARCHED) {
+    await db.query('SELECT pg_prewarm($1::regclass)', [name]);
+  }
 }
