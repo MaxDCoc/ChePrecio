@@ -49,11 +49,16 @@ export interface ShopBrand {
   name: string;
   chainIds: number[];
   branches: number;
+  // Cuántas de esas sucursales están cerca de la persona
+  nearby: number;
+  // Tiene tienda online que entrega ahí
   isOnline: boolean;
 }
 
 export interface ProductDetail extends Omit<ProductResult, 'cents'> {
   cents: number | null;
+  // Lo que sale normalmente: el precio del medio entre todos los lugares
+  usualCents: number | null;
   contentAmount: number | null;
   contentUnit: ContentUnit | null;
   category: {
@@ -76,6 +81,8 @@ export interface Offer {
   // Una oferta con condición ("2do al 50%"): se muestra con su texto
   offerCents: number | null;
   offerText: string | null;
+  // Si es solo para los socios de un club: "Mi Carrefour"
+  club: string | null;
   url: string | null;
   address: string | null;
   locality: string | null;
@@ -97,12 +104,37 @@ export interface Promotion {
   minCents: number | null;
   channel: 'store' | 'online' | 'both';
   url: string | null;
+  // Para quién es, si no alcanza con tener la tarjeta: "jubilados"
+  audience: string | null;
   issuers: string[];
 }
 
-// Las promos de hoy de un banco o billetera, de la mejor a la peor
+export type PaymentKind = 'bank' | 'wallet' | 'club';
+
+// Un club de descuentos de un supermercado, y cómo sumarse
+export interface Club {
+  name: string;
+  // Dónde sirve, si es en una sola cadena
+  shop: string | null;
+  isFree: boolean;
+  about: string;
+  url: string | null;
+  // Si cargamos sus descuentos. Los de algunos son cupones personales, que se
+  // ven solo en su app.
+  hasPrices: boolean;
+}
+
+// Con qué se puede pagar, para que cada uno marque lo que tiene
+export interface PaymentOptions {
+  banks: string[];
+  wallets: string[];
+  clubs: Club[];
+}
+
+// Las promos de hoy de un banco, billetera o club, de la mejor a la peor
 export interface IssuerPromotions {
   issuer: string;
+  kind: PaymentKind;
   promotions: (Promotion & { shops: string[] })[];
 }
 
@@ -110,6 +142,22 @@ export interface ProductOffers {
   offers: Offer[];
   // Las promos con medios de pago que valen hoy en esas cadenas
   promotions: Promotion[];
+}
+
+// Lo que sale una lista entera en una cadena, en la sucursal donde más conviene
+export interface BasketShop {
+  chainId: number;
+  chain: string;
+  isOnline: boolean;
+  address: string | null;
+  locality: string | null;
+  lat: number | null;
+  lng: number | null;
+  km: number | null;
+  // El total de lo que hay, contando las cantidades
+  cents: number;
+  // El precio de cada producto que tiene. El que falta, no lo vende.
+  prices: Record<string, number>;
 }
 
 interface ComparedProduct {
@@ -150,6 +198,9 @@ interface ComparisonBase {
   category: { id: number; name: string };
   // Cuántos productos se compararon
   total: number;
+  // Lo normal en la categoría: por kilo, por año o, si no se sabe cuánto dura,
+  // el precio. Contra esto se dice si uno conviene.
+  typicalCents: number | null;
 }
 
 export type Comparison =

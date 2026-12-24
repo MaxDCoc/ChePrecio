@@ -70,6 +70,17 @@ describe('Importador de tiendas online', () => {
     ]);
   });
 
+  it('anota hasta dónde entrega una tienda regional', async () => {
+    const area = { lat: -31.4, lng: -64.2, km: 60 };
+    const reach = () =>
+      db.query('SELECT lat, lng, delivery_km AS km FROM stores');
+    await saveOnlineStore(db, NALDO, [offer()], '2026-12-23');
+    expect(await reach()).toEqual([{ lat: null, lng: null, km: null }]);
+    const regional = { ...NALDO, area };
+    await saveOnlineStore(db, regional, [offer()], '2026-12-24');
+    expect(await reach()).toEqual([area]);
+  });
+
   it('une el mismo modelo aunque una tienda no dé el código', async () => {
     await saveOnlineStore(db, NALDO, [offer()], '2026-12-23');
     await saveOnlineStore(

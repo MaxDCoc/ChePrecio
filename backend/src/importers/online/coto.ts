@@ -17,6 +17,8 @@ export interface CotoRecord {
 }
 interface CotoDiscount {
   textoDescuento?: string;
+  // Su cartelito: "comunidad.png" es solo para los socios
+  imagenDescuento?: string;
   precioDesc?: string;
 }
 
@@ -98,6 +100,13 @@ export function readCotoRecord(record: CotoRecord): OnlineOffer[] {
   ];
 }
 
+// "30%" con el cartelito de la comunidad → "Comunidad Coto: 30% de descuento"
+function readText({ textoDescuento, imagenDescuento }: CotoDiscount): string {
+  const text = cleanText(textoDescuento ?? '');
+  if (!text || !/comunidad/i.test(imagenDescuento ?? '')) return text;
+  return `Comunidad Coto: ${text.replace(/^(\+?\d+ ?%)$/, '$1 de descuento')}`;
+}
+
 // "25%Dto" vale para cualquiera que compre uno. Lo demás ("2x1", "1 Pago 20%")
 // tiene una condición, así que va aparte y con su texto.
 function readDiscounts(
@@ -108,9 +117,9 @@ function readDiscounts(
   'promo1Cents' | 'promo1Text' | 'promo2Cents' | 'promo2Text'
 > {
   const discounts = (JSON.parse(json || '[]') as CotoDiscount[])
-    .map(({ textoDescuento, precioDesc }) => ({
-      text: cleanText(textoDescuento ?? ''),
-      cents: toCents(precioDesc),
+    .map((discount) => ({
+      text: readText(discount),
+      cents: toCents(discount.precioDesc),
     }))
     .filter(
       (discount): discount is { text: string; cents: number } =>

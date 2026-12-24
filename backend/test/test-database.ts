@@ -7,6 +7,10 @@ import { DurabilityScores1798060000000 } from '../src/migrations/1798060000000-D
 import { EstimatedCategories1798070000000 } from '../src/migrations/1798070000000-EstimatedCategories';
 import { ProductSummaries1798080000000 } from '../src/migrations/1798080000000-ProductSummaries';
 import { Deals1798090000000 } from '../src/migrations/1798090000000-Deals';
+import { Clubs1798100000000 } from '../src/migrations/1798100000000-Clubs';
+import { VagueCategories1798110000000 } from '../src/migrations/1798110000000-VagueCategories';
+import { DeliveryAreas1798120000000 } from '../src/migrations/1798120000000-DeliveryAreas';
+import { PromoAudience1798130000000 } from '../src/migrations/1798130000000-PromoAudience';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -36,6 +40,10 @@ export async function createTestDatabase(options = { migrate: true }) {
       EstimatedCategories1798070000000,
       ProductSummaries1798080000000,
       Deals1798090000000,
+      Clubs1798100000000,
+      VagueCategories1798110000000,
+      DeliveryAreas1798120000000,
+      PromoAudience1798130000000,
     ],
   });
   await db.initialize();

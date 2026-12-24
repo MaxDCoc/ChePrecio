@@ -18,12 +18,27 @@ export interface ClassifiedOffer extends OnlineOffer {
   kind: CategoryKind;
   // La categoría ya es una de las nuestras: no hay que traducirla
   isOwnCategory: boolean;
+  // Un remedio: se compara dónde sale menos, nunca cuál conviene tomar
+  isMedicine: boolean;
   model: string | null;
 }
 
+// "Venta bajo receta / Sistema nervioso" no le dice nada a nadie
+const MEDICINES: [section: RegExp, category: string][] = [
+  [/bajo receta|con receta/i, 'Medicamentos con receta'],
+  [/medicament|venta libre/i, 'Medicamentos de venta libre'],
+];
+
+const findMedicine = (path: string[]) =>
+  MEDICINES.find(([section]) => path.some((name) => section.test(name)))?.[1];
+
 // Nombres que solos no dicen nada: "Jugos / Listos", "Perros / Secos"
 const VAGUE =
-  /^(otr[oa]s|varios|sets?|secos|h[uú]medos|listos|frescos|l[ií]quidos|(en )?polvo|dulces|salad[oa]s|comunes|especiales|cl[aá]sic[oa]s|enter[oa]s|descremad[oa]s|light|premium|natural(es)?|refrigerad[oa]s|congelad[oa]s|saborizad[oa]s|importad[oa]s|nacional(es)?|rubias|rojas|negras|infantil(es)?|adultos|hombres?|mujer(es)?|damas?|caballeros?|kids|femenin[oa]s?|masculin[oa]s?|secas|en saquitos|multiuso|convencionales|niñ[oa]s|beb[eé]s?)$/i;
+  /^(otr[oa]s|varios|sets?|secos|h[uú]medos|listos|frescos|l[ií]quidos|(en )?polvo|dulces|salad[oa]s|comunes|especiales|cl[aá]sic[oa]s|enter[oa]s|descremad[oa]s|light|premium|natural(es)?|refrigerad[oa]s|congelad[oa]s|saborizad[oa]s|importad[oa]s|nacional(es)?|rubias|rojas|negras|infantil(es)?|adultos|hombres?|mujer(es)?|damas?|caballeros?|kids|femenin[oa]s?|masculin[oa]s?|secas|en saquitos|(en )?aerosol(es)?|en barra.*|roll.?on|multiuso|convencionales|rostro|cuerpo|ojos|labios|facial(es)?|corporal(es)?|limpieza|hidrataci[oó]n|tratamientos?|accesorios|niñ[oa]s|beb[eé]s?)$/i;
+
+// La gama y la presentación no dicen qué es: "Labiales / Premium / Regular"
+const NOT_A_THING =
+  /^(regular|general|premium|low cost|semiselectiv[oa]s|masiv[oa]s|combos?|estuches?|cofres?|ed(ici[oó]n)?\.? limitada)$/i;
 
 // En "Calzado / Dama" hay ojotas y medias: qué es lo dice solo el nombre
 const FOOTWEAR: [words: RegExp, category: string][] = [
@@ -47,13 +62,16 @@ export function classify(offer: OnlineOffer): ClassifiedOffer | null {
   // otra tienda. Con la comida suelta (tomates, asado) alcanza el nombre.
   if (!offer.barcode && !model && kind === 'durable') return null;
   // Lo que está en una categoría que no es la suya queda sin categoría
-  const category = device ? (isDevice ? device : '') : nameCategory(offer);
+  const medicine = findMedicine(offer.path);
+  const category =
+    medicine ?? (device ? (isDevice ? device : '') : nameCategory(offer));
   return {
     ...offer,
     category,
     section: [...offer.path, category].join(' / '),
     kind,
     isOwnCategory: isDevice,
+    isMedicine: medicine !== undefined,
     model,
   };
 }
@@ -61,8 +79,9 @@ export function classify(offer: OnlineOffer): ClassifiedOffer | null {
 // El último nombre de la ruta. Si es ambiguo, con el de arriba adelante:
 // "Limpieza: lavavajillas" es el detergente, no el aparato.
 function nameCategory({ path, name }: OnlineOffer): string {
-  const last = path.at(-1) ?? '';
-  const parent = path.at(-2);
+  const things = path.filter((part) => !NOT_A_THING.test(part));
+  const last = things.at(-1) ?? path.at(-1) ?? '';
+  const parent = things.at(-2);
   if (!parent || !(VAGUE.test(last) || isDeviceName(last))) return last;
   if (/^calzado/i.test(parent)) {
     const type = FOOTWEAR.find(([words]) => words.test(name));

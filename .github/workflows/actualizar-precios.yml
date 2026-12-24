@@ -53,6 +53,12 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: npm run import:online -- --sin "Frávega"
 
+      - name: Promos de Carrefour y Changomás
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run import:store-promos
+
       - name: Promos de Cuenta DNI
         if: ${{ !cancelled() }}
         env:

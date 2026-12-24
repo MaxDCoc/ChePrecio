@@ -1,5 +1,6 @@
 // src/importers/shared/promos.ts
 import type { DataSource } from 'typeorm';
+import { readAudience } from './audience';
 import {
   type Database,
   findSourceId,
@@ -9,7 +10,7 @@ import {
 } from './database';
 import { findPromoChains, isForAnyStore } from './promo-chains';
 
-export type CardKind = 'credit' | 'debit' | 'wallet';
+export type CardKind = 'credit' | 'debit' | 'wallet' | 'club';
 
 export interface Promo {
   id: string;
@@ -30,7 +31,7 @@ export interface Promo {
   validFrom: string;
   validTo: string;
   issuers: string[];
-  // Tarjeta vacía = dinero en cuenta
+  // Tarjeta vacía = dinero en cuenta, o ser socio del club
   cards: { network: string | null; kind: CardKind }[];
   terms: string | null;
 }
@@ -126,16 +127,18 @@ async function upsertPromos(
     promos,
     `INSERT INTO promotions (source_id, external_id, title, percent_off,
        installments, interest_free, cap_cents, cap_period, min_cents, weekdays,
-       channel, valid_from, valid_to, url, terms)
+       channel, valid_from, valid_to, url, terms, audience)
      SELECT ${sourceId}, id, title, percent_off, installments,
        CASE WHEN installments IS NOT NULL THEN true END,
        cap_cents, cap_period, min_cents, weekdays::smallint[], channel,
-       valid_from, valid_to, url, terms
+       valid_from, valid_to, url, terms, audience
      FROM unnest($1::text[], $2::text[], $3::numeric[], $4::smallint[],
        $5::bigint[], $6::text[], $7::bigint[], $8::text[], $9::text[],
-       $10::date[], $11::date[], $12::text[], $13::text[])
+       $10::date[], $11::date[], $12::text[], $13::text[],
+       $14::text[])
        AS n (id, title, percent_off, installments, cap_cents, cap_period,
-         min_cents, weekdays, channel, valid_from, valid_to, url, terms)
+         min_cents, weekdays, channel, valid_from, valid_to, url, terms,
+         audience)
      ON CONFLICT (source_id, external_id) DO UPDATE SET
        title = excluded.title, percent_off = excluded.percent_off,
        installments = excluded.installments,
@@ -143,7 +146,8 @@ async function upsertPromos(
        cap_cents = excluded.cap_cents, cap_period = excluded.cap_period,
        min_cents = excluded.min_cents, weekdays = excluded.weekdays,
        channel = excluded.channel, valid_from = excluded.valid_from,
-       valid_to = excluded.valid_to, url = excluded.url, terms = excluded.terms`,
+       valid_to = excluded.valid_to, url = excluded.url, terms = excluded.terms,
+       audience = excluded.audience`,
     (promo) => [
       promo.id,
       promo.title,
@@ -158,6 +162,7 @@ async function upsertPromos(
       promo.validTo,
       promo.url,
       promo.terms,
+      readAudience(promo),
     ],
   );
 }

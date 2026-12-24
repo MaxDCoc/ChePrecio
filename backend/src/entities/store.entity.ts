@@ -17,6 +17,11 @@ import { Chain } from './chain.entity';
 @Index('stores_position', ['lat', 'lng'])
 @Check('stores_lat_check', `lat BETWEEN -90 AND 90`)
 @Check('stores_lng_check', `lng BETWEEN -180 AND 180`)
+@Check(
+  'stores_delivery_check',
+  `delivery_km IS NULL OR (is_online AND delivery_km > 0
+    AND lat IS NOT NULL AND lng IS NOT NULL)`,
+)
 export class Store {
   @PrimaryGeneratedColumn('identity', {
     type: 'integer',
@@ -59,4 +64,9 @@ export class Store {
 
   @Column({ type: 'double precision', nullable: true })
   lng: number | null;
+
+  // Solo las tiendas online que entregan en una zona: a cuántos kilómetros de
+  // lat y lng llegan. Vacío: a todo el país.
+  @Column({ name: 'delivery_km', type: 'real', nullable: true })
+  deliveryKm: number | null;
 }

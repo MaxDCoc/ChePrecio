@@ -3,11 +3,14 @@
 // Un televisor de 32" siempre sale menos por año que uno de 65": solo tiene
 // sentido comparar tamaños parecidos. El tamaño se lee del nombre.
 export interface SizeRule {
-  // Cómo encontrarlo en el nombre, en minúsculas y sin acentos
-  pattern: string;
+  // Cómo encontrarlo en el nombre, en minúsculas y sin acentos. Vacío si solo
+  // hay que separar lo que es otro aparato.
+  pattern: string | null;
   // Dónde empieza cada grupo
   limits: number[];
   labels: string[];
+  // Lo que hace lo mismo pero es otro aparato: va en un grupo propio, al final
+  other?: { pattern: string; label: string };
 }
 
 const LITERS = '([0-9]{2,3}) ?(?:l|lt|lts|litro|litros)\\M';
@@ -30,6 +33,12 @@ const RULES: Record<string, SizeRule> = {
     pattern: '([0-9]{1,2}(?:[.,][0-9])?) ?k',
     limits: [0, 6.3, 8.3],
     labels: ['Hasta 6 kg', '6,5 a 8 kg', 'Más de 8 kg'],
+    // Hay que pasar la ropa a mano, y salen la cuarta parte. No siempre lo
+    // dicen: XPB y LSC son los modelos con los que se venden.
+    other: {
+      pattern: 'semi[ -]?auto|\\m(?:xpb|lsc)|columbia|mini lava|plegable',
+      label: 'Semiautomáticos',
+    },
   },
   Heladera: {
     pattern: LITERS,
@@ -41,7 +50,30 @@ const RULES: Record<string, SizeRule> = {
     limits: [0, 22, 27],
     labels: ['Hasta 20 l', '23 a 25 l', '28 l o más'],
   },
+  // Un caloventor sale la quinta parte que un tiro balanceado, y se pagan
+  // distinto todos los meses
+  Calefactor: twoKinds('Eléctricos', {
+    // Los de gas no siempre lo dicen: a veces solo está la marca o las calorías
+    pattern:
+      '\\mgas\\M|multigas|garraf|kcal|[0-9] ?k?/?cal\\M|kc\\M|calorias|tiro|salida' +
+      '|\\mtbu?\\M|\\mg/?[ne]\\M|chimenea|eskabe|coppens|volcan|emege|orbis|longvie' +
+      '|\\mlena\\M|metavila|combustion|diesel',
+    label: 'A gas o a leña',
+  }),
+  'Cocina y horno': twoKinds('Cocinas', {
+    pattern: '^(?!.*cocina).*(horno|anafe|freidora)',
+    label: 'Hornos y anafes',
+  }),
+  Aspiradora: twoKinds('Comunes', { pattern: '\\mrobot', label: 'Robots' }),
+  'Aire acondicionado': twoKinds('Fijos', {
+    pattern: 'portatil',
+    label: 'Portátiles',
+  }),
 };
+
+function twoKinds(label: string, other: SizeRule['other']): SizeRule {
+  return { pattern: null, limits: [0], labels: [label], other };
+}
 
 export const findSizeRule = (category: string): SizeRule | null =>
   Object.hasOwn(RULES, category) ? RULES[category] : null;

@@ -1,15 +1,15 @@
 // src/entities/payment-method.entity.ts
 import { Check, Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
-export type PaymentKind = 'credit' | 'debit' | 'wallet' | 'cash';
+export type PaymentKind = 'credit' | 'debit' | 'wallet' | 'cash' | 'club';
 
-// Banco o billetera, red y tipo. Nunca números de tarjeta.
+// Banco, billetera o club, red y tipo. Nunca números de tarjeta.
 @Entity('payment_methods')
 // Único (emisor, red, tipo), contando el vacío como un valor más
 @Index('payment_methods_key', { synchronize: false })
 @Check(
   'payment_methods_kind_check',
-  `kind IN ('credit','debit','wallet','cash')`,
+  `kind IN ('credit','debit','wallet','cash','club')`,
 )
 export class PaymentMethod {
   @PrimaryGeneratedColumn('identity', {

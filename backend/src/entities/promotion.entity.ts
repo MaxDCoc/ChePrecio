@@ -124,6 +124,10 @@ export class Promotion {
   @Column({ type: 'text', nullable: true })
   terms: string | null;
 
+  // Para quién es, si no alcanza con tener la tarjeta. Completa "Solo..."
+  @Column({ type: 'text', nullable: true })
+  audience: string | null;
+
   @ManyToMany(() => Chain)
   @JoinTable({
     name: 'promotion_chains',

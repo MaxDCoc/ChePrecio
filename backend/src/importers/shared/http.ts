@@ -27,14 +27,25 @@ export async function fetchText(url: string): Promise<string | null> {
 }
 
 // Igual, pero sin reintentar: para quien además revisa lo que llegó
-export async function fetchOnce(url: string): Promise<string | null> {
+export async function fetchOnce(
+  url: string,
+  timeout = TIMEOUT_MS,
+): Promise<string | null> {
+  return (await fetchPage(url, timeout))?.text ?? null;
+}
+
+// Igual, con los encabezados: ahí algunas tiendas dicen cuántos productos hay
+export async function fetchPage(
+  url: string,
+  timeout = TIMEOUT_MS,
+): Promise<{ text: string; headers: Headers } | null> {
   const response = await fetch(url, {
     headers: HEADERS,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${response.status} en ${url}`);
-  return response.text();
+  return { text: await response.text(), headers: response.headers };
 }
 
 // Baja un archivo grande directo al disco, sin tenerlo entero en memoria

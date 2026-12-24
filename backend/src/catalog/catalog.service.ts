@@ -5,12 +5,14 @@ import type { ContentUnit } from '../entities';
 import { normalizeCode } from '../importers/shared/product-code';
 import {
   ALL_SIZES,
+  type BasketDto,
   type ComparisonDto,
   type DealsDto,
   type PlaceDto,
 } from './catalog.dto';
 import * as queries from './catalog.queries';
 import type {
+  BasketShop,
   CategoryKind,
   CategoryResult,
   ComparedConsumable,
@@ -19,6 +21,7 @@ import type {
   Deal,
   IssuerPromotions,
   Offer,
+  PaymentOptions,
   ProductDetail,
   ProductOffers,
   ProductResult,
@@ -26,27 +29,46 @@ import type {
   Repair,
   ShopBrand,
 } from './catalog.types';
-import { toSearchWords } from './search-text';
+import { CLUBS, findClub } from './clubs';
+import { todayInArgentina } from './dates';
+import { LiveLookup } from './live-lookup';
+import { readBarcode, toSearchTerms, toSearchWords } from './search-text';
+import { issuerKind, type IssuerRow, removeRepeated } from './promotions';
 import { type ChainRow, groupByBrand } from './shops';
 import { findSizeRule } from './sizes';
+
+// Sin ubicación: valen todas las cadenas
+const ANYWHERE: PlaceDto = { km: 5 };
 
 const UNIT_NAMES = { g: 'kg', ml: 'l', unit: 'unit', m: 'm' } as const;
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly live: LiveLookup,
+  ) {}
 
   async searchProducts(text: string): Promise<ProductResult[]> {
-    const words = toSearchWords(text);
-    if (words.length === 0) return [];
-    return this.db.query<ProductResult[]>(
-      queries.searchProducts(words.length),
-      [
-        `${words[0]}%`,
-        words.map((word) => `% ${word}%`),
-        ...words.map((word) => `%${word}%`),
-      ],
-    );
+    const code = readBarcode(text);
+    if (code) return this.findCode<ProductResult>(queries.SEARCH_BY_CODE, code);
+    const terms = toSearchTerms(text);
+    if (terms.length === 0) return [];
+    const run = ({ sql, params }: queries.Query) =>
+      this.db.query<ProductResult[]>(sql, params);
+    const found = await run(queries.searchProducts(terms));
+    return found.length > 0 ? found : run(queries.searchSimilar(terms));
+  }
+
+  // Si el código no está en la base, se pregunta en las tiendas online
+  private async findCode<T extends object>(
+    sql: string,
+    code: string,
+  ): Promise<T[]> {
+    const read = () => this.db.query<T[]>(sql, [code]);
+    const found = await read();
+    if (found.length > 0) return found;
+    return (await this.live.find(code)) ? read() : [];
   }
 
   async findProduct(id: string): Promise<ProductDetail> {
@@ -59,9 +81,9 @@ export class CatalogService {
   }
 
   async findByBarcode(code: string): Promise<ProductDetail> {
-    const [product] = await this.db.query<ProductDetail[]>(
+    const [product] = await this.findCode<ProductDetail>(
       queries.PRODUCT_BY_CODE,
-      [normalizeCode(code)],
+      normalizeCode(code) ?? '',
     );
     if (!product) {
       throw new NotFoundException('Todavía no tenemos ese código de barras');
@@ -74,16 +96,36 @@ export class CatalogService {
     place: PlaceDto,
     date = todayInArgentina(),
   ): Promise<ProductOffers> {
-    const offers = await this.db.query<Offer[]>(queries.PRODUCT_OFFERS, [
-      productId,
-      ...toParams(place),
-    ]);
+    const rows = await this.db.query<Omit<Offer, 'club'>[]>(
+      queries.PRODUCT_OFFERS,
+      [productId, ...toParams(place)],
+    );
+    const offers = rows.map((row) => ({
+      ...row,
+      club: findClub(row.offerText),
+    }));
     const chainIds = [...new Set(offers.map((offer) => offer.chainId))];
     const promotions = await this.db.query<Promotion[]>(queries.PROMOTIONS, [
       chainIds,
       date,
     ]);
-    return { offers, promotions };
+    return { offers, promotions: removeRepeated(promotions) };
+  }
+
+  findProducts(ids: string[]): Promise<ProductResult[]> {
+    return this.db.query<ProductResult[]>(queries.PRODUCTS_BY_ID, [ids]);
+  }
+
+  async findBasket({ items, ...place }: BasketDto): Promise<BasketShop[]> {
+    // Si uno viene repetido, vale la última cantidad
+    const quantities = new Map(
+      items.split(',').map((item) => item.split(':') as [string, string]),
+    );
+    return this.db.query<BasketShop[]>(queries.BASKET, [
+      [...quantities.keys()],
+      ...toParams(place),
+      [...quantities.values()],
+    ]);
   }
 
   async findDeals({ chains, ...place }: DealsDto): Promise<Deal[]> {
@@ -93,30 +135,55 @@ export class CatalogService {
     ]);
   }
 
-  async findShops(): Promise<ShopBrand[]> {
-    return groupByBrand(await this.db.query<ChainRow[]>(queries.CHAINS));
+  async findShops(place: PlaceDto): Promise<ShopBrand[]> {
+    return groupByBrand(
+      await this.db.query<ChainRow[]>(queries.CHAINS, toParams(place)),
+    );
   }
 
   async findPromotions(date = todayInArgentina()): Promise<IssuerPromotions[]> {
-    const [promotions, shops] = await Promise.all([
+    const [promotions, chains, issuers] = await Promise.all([
       this.db.query<Promotion[]>(queries.PROMOTIONS, [null, date]),
-      this.findShops(),
+      this.db.query<ChainRow[]>(queries.CHAINS, toParams(ANYWHERE)),
+      this.findIssuers(date),
     ]);
-    // Vienen de la mejor a la peor: los bancos quedan en ese mismo orden
+    const shops = groupByBrand(chains);
+    const kinds = new Map(issuers.map((row) => [row.name, issuerKind(row)]));
+    // Vienen ordenadas: los bancos quedan en ese mismo orden
     const byIssuer = new Map<string, IssuerPromotions>();
-    for (const promotion of promotions) {
+    for (const promotion of removeRepeated(promotions)) {
       const names = shops
         .filter((shop) =>
           shop.chainIds.some((id) => promotion.chainIds.includes(id)),
         )
         .map((shop) => shop.name);
       for (const issuer of promotion.issuers) {
-        const found = byIssuer.get(issuer) ?? { issuer, promotions: [] };
+        const found = byIssuer.get(issuer) ?? {
+          issuer,
+          kind: kinds.get(issuer) ?? 'bank',
+          promotions: [],
+        };
         found.promotions.push({ ...promotion, shops: names });
         byIssuer.set(issuer, found);
       }
     }
     return [...byIssuer.values()];
+  }
+
+  // Para que cada uno marque las tarjetas y los clubes que tiene
+  async findPaymentOptions(date = todayInArgentina()): Promise<PaymentOptions> {
+    const issuers = await this.findIssuers(date);
+    const namesOf = (kind: 'bank' | 'wallet') =>
+      issuers.filter((row) => issuerKind(row) === kind).map((row) => row.name);
+    return {
+      banks: namesOf('bank'),
+      wallets: namesOf('wallet'),
+      clubs: Object.values(CLUBS),
+    };
+  }
+
+  private findIssuers(date: string): Promise<IssuerRow[]> {
+    return this.db.query<IssuerRow[]>(queries.ISSUERS, [date]);
   }
 
   async findCategories(text?: string): Promise<CategoryResult[]> {
@@ -141,7 +208,7 @@ export class CatalogService {
 
     if (found.kind === 'consumable') {
       const rows = await this.db.query<
-        (ComparedConsumable & { unit: ContentUnit; total: number })[]
+        (ComparedConsumable & RowTotals & { unit: ContentUnit })[]
       >(queries.COMPARE_CONSUMABLES, [
         categoryId,
         ...toParams(options),
@@ -151,8 +218,9 @@ export class CatalogService {
         kind: 'consumable',
         category,
         total: rows[0]?.total ?? 0,
+        typicalCents: rows[0]?.typical ?? null,
         unit: rows[0] ? UNIT_NAMES[rows[0].unit] : null,
-        items: rows.map((row) => without(row, 'unit', 'total')),
+        items: rows.map((row) => without(row, 'unit', 'total', 'typical')),
       };
     }
 
@@ -163,36 +231,42 @@ export class CatalogService {
           productId,
           rule.pattern,
           rule.limits,
+          rule.other?.pattern ?? null,
         ])
       : [];
     const size = chooseSize(groups, options.size, productId !== null);
     const [rows, repairs] = await Promise.all([
-      this.db.query<(ComparedDurable & { total: number })[]>(
-        queries.COMPARE_DURABLES,
-        [
-          categoryId,
-          productId,
-          rule?.pattern ?? null,
-          rule?.limits ?? null,
-          size,
-        ],
-      ),
+      this.db.query<(ComparedDurable & RowTotals)[]>(queries.COMPARE_DURABLES, [
+        categoryId,
+        productId,
+        rule?.pattern ?? null,
+        rule?.limits ?? null,
+        size,
+        rule?.other?.pattern ?? null,
+      ]),
       this.db.query<Repair[]>(queries.REPAIRS, [categoryId]),
     ]);
     return {
       kind: 'durable',
       category,
       total: rows[0]?.total ?? 0,
+      typicalCents: rows[0]?.typical ?? null,
       sizes: groups.map((group) => ({
         id: group.size,
-        label: rule?.labels[group.size] ?? '',
+        label: rule?.labels[group.size] ?? rule?.other?.label ?? '',
         products: group.products,
       })),
       size,
-      items: rows.map((row) => without(row, 'total')),
+      items: rows.map((row) => without(row, 'total', 'typical')),
       repairs,
     };
   }
+}
+
+// Lo que es igual para toda la comparación viene repetido en cada fila
+interface RowTotals {
+  total: number;
+  typical: number;
 }
 
 interface SizeCount {
@@ -226,11 +300,4 @@ function without<T extends object, K extends keyof T>(
 
 function toParams({ lat, lng, km }: PlaceDto) {
   return [lat ?? null, lng ?? null, km];
-}
-
-// Las promos cambian a la medianoche de acá, no a la del servidor
-function todayInArgentina(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-  }).format(new Date());
 }

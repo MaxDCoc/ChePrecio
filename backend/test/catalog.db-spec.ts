@@ -8,6 +8,7 @@ import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import { CatalogModule } from '../src/catalog/catalog.module';
 import { CatalogService } from '../src/catalog/catalog.service';
+import type { ShopBrand } from '../src/catalog/catalog.types';
 import { refreshDeals } from '../src/importers/shared/deals';
 import { refreshSummaries } from '../src/importers/shared/summaries';
 import { createTestDatabase } from './test-database';
@@ -75,7 +76,8 @@ describe('Catálogo', () => {
         (5, 'YBA SUELTA', 1, true, 1000, 'g'),
         (6, 'YBA PRECIO VIEJO', 1, true, 1000, 'g'),
         (7, 'LAV CANDY 7KG', 2, true, NULL, NULL),
-        (8, 'LAV PRECIO VIEJO 7KG', 2, true, NULL, NULL);
+        (8, 'LAV PRECIO VIEJO 7KG', 2, true, NULL, NULL),
+        (16, 'Lavarropas Semi-Automático 7 kg', 2, false, NULL, NULL);
       INSERT INTO product_codes (code, product_id) VALUES ('7790001', 1);
       INSERT INTO prices
         (product_id, group_id, source_id, list_cents, promo1_cents, promo1_text, valid_from)
@@ -84,6 +86,8 @@ describe('Catálogo', () => {
         (1, 2, 1, 150000, NULL, NULL, '2026-12-23'),
         (1, 3, 1, 210000, 190000, '2do al 50%', '2026-12-23'),
         (2, 1, 1, 300000, NULL, NULL, '2026-12-23'),
+        (2, 3, 1, 400000, 320000,
+          'Socios de Mi Carrefour: 20% de descuento', '2026-12-23'),
         (3, 3, 1, 60000000, NULL, NULL, '2026-12-23'),
         (4, 3, 1, 50000000, NULL, NULL, '2026-12-23'),
         (5, 1, 1, 350000, NULL, NULL, '2026-12-23'),
@@ -95,7 +99,8 @@ describe('Catálogo', () => {
         (11, 3, 1, 350000, NULL, NULL, '2026-12-23'),
         (12, 3, 1, 500000, NULL, NULL, '2026-12-23'),
         (14, 3, 1, 900000000, NULL, NULL, '2026-12-23'),
-        (15, 3, 1, 20000000, NULL, NULL, '2026-12-23');
+        (15, 3, 1, 20000000, NULL, NULL, '2026-12-23'),
+        (16, 3, 1, 18000000, NULL, NULL, '2026-12-23');
       INSERT INTO lifespans
         (source_id, category_id, brand_id, years, sample_size)
       VALUES (2, 2, NULL, 30, NULL), (3, 2, 1, 15, 300), (3, 2, 3, 3, 100);
@@ -105,15 +110,34 @@ describe('Catálogo', () => {
       INSERT INTO failures (source_id, category_id, fault, cases, repaired) VALUES
         (2, 2, 'No desagota', 40, 30), (2, 2, 'No enciende', 10, 2);
       INSERT INTO payment_methods (id, issuer, kind)
-        OVERRIDING SYSTEM VALUE VALUES (1, 'Banco Nación', 'credit');
+        OVERRIDING SYSTEM VALUE VALUES (1, 'Banco Nación', 'credit'),
+        (2, 'Mi Carrefour', 'club'), (3, 'Cuenta DNI', 'wallet');
       INSERT INTO promotions
         (id, source_id, external_id, title, percent_off, weekdays, valid_from, valid_to)
         OVERRIDING SYSTEM VALUE VALUES
         (1, 1, 'a', 'Miércoles 20%', 20, '{3}', '2026-12-01', '2026-12-31'),
         (2, 1, 'b', 'Jueves 30%', 30, '{4}', '2026-12-01', '2026-12-31'),
-        (3, 1, 'c', 'Vencida', 40, '{3}', '2026-11-01', '2026-11-30');
-      INSERT INTO promotion_chains VALUES (1, 1), (2, 1), (3, 1);
-      INSERT INTO promotion_payment_methods VALUES (1, 1);
+        (3, 1, 'c', 'Vencida', 40, '{3}', '2026-11-01', '2026-11-30'),
+        (4, 1, 'd', 'La misma, en otra página', 20, '{3}', '2026-12-01', '2026-12-31'),
+        (5, 1, 'e', 'Socios 10%', 10, '{3}', '2026-12-01', '2026-12-31'),
+        (6, 1, 'f', 'Jubilados 50%', 50, '{3}', '2026-12-01', '2026-12-31');
+      UPDATE promotions SET audience = 'jubilados' WHERE id = 6;
+      INSERT INTO promotion_chains
+        VALUES (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1);
+      INSERT INTO promotion_payment_methods
+        VALUES (1, 1), (4, 1), (5, 2), (3, 3), (6, 1);
+    `);
+    // Dos aparatos distintos en la misma categoría
+    await db.query(`
+      INSERT INTO categories (id, name, kind)
+        OVERRIDING SYSTEM VALUE VALUES (7, 'Calefactor', 'durable');
+      INSERT INTO products (id, name, category_id)
+        OVERRIDING SYSTEM VALUE VALUES
+        (30, 'Calefactor Tiro Balanceado 3000 Kcal', 7),
+        (31, 'Caloventor 2000W', 7), (32, 'Panel Eléctrico 1200 w', 7);
+      INSERT INTO prices (product_id, group_id, source_id, list_cents, valid_from)
+        VALUES (30, 3, 1, 60000000, '2026-12-23'),
+        (31, 3, 1, 1350000, '2026-12-23'), (32, 3, 1, 12000000, '2026-12-23');
     `);
     // Las ofertas: cuatro lugares venden todo a $ 10.000, y uno lo rebaja
     await db.query(`
@@ -211,6 +235,10 @@ describe('Catálogo', () => {
     it('cuenta las sucursales y toma el precio más bajo', async () => {
       const [first] = await get<Row[]>('/api/products?search=yerba union');
       expect(first).toMatchObject({ id: '1', places: 4, cents: 150000 });
+      // En el medio de 1.500, 2.000 y 2.100
+      expect(await get('/api/products/1')).toMatchObject({
+        usualCents: 200000,
+      });
     });
 
     it('rechaza una búsqueda de una letra', () =>
@@ -263,6 +291,26 @@ describe('Catálogo', () => {
       expect(offers.map((offer) => offer.chain)).toEqual(['Coto']);
     });
 
+    it('una tienda online regional sale solo donde entrega', async () => {
+      const chains = async (place: string) =>
+        (await get<Offers>(`/api/products/1/offers?${place}`)).offers.map(
+          (offer) => offer.chain,
+        );
+      await db.query(
+        `UPDATE stores SET lat = -31.4, lng = -64.2, delivery_km = 60
+         WHERE id = 3`,
+      );
+      try {
+        expect(await chains(HERE)).toEqual(['Vea']);
+        expect(await chains('lat=-31.5&lng=-64.3')).toContain('Coto');
+      } finally {
+        await db.query(
+          `UPDATE stores SET lat = NULL, lng = NULL, delivery_km = NULL
+           WHERE id = 3`,
+        );
+      }
+    });
+
     it('pide latitud y longitud juntas, y que existan', async () => {
       await get('/api/products/1/offers?lat=-34.6', 400);
       await get('/api/products/1/offers?lat=-34.6&lng=200', 400);
@@ -274,7 +322,46 @@ describe('Catálogo', () => {
         .findOffers('1', { lat: -34.6, lng: -58.4, km: 5 }, '2026-12-23');
       expect(promotions).toMatchObject([
         { title: 'Miércoles 20%', issuers: ['Banco Nación'], chainIds: [1] },
+        { title: 'Socios 10%', issuers: ['Mi Carrefour'], chainIds: [1] },
+        // Las que son solo para algunos, al final
+        { title: 'Jubilados 50%', audience: 'jubilados' },
       ]);
+    });
+
+    it('dice de qué club es un precio para socios', async () => {
+      const { offers } = await get<Offers>('/api/products/2/offers');
+      expect(offers).toMatchObject([
+        { cents: 400000, offerCents: 320000, club: 'Mi Carrefour' },
+      ]);
+    });
+  });
+
+  describe('la lista', () => {
+    it('los precios de hoy, en el orden pedido', async () => {
+      const rows = await get<Row[]>('/api/products/list?ids=2,1,13');
+      // El que ya nadie vende no sale
+      expect(rows.map((row) => row.id)).toEqual(['2', '1']);
+      await get('/api/products/list?ids=hola', 400);
+    });
+
+    it('lo que sale entera en cada cadena, primero donde está todo', async () => {
+      const path = `/api/basket?items=1:2,2:1,5:1&${HERE}`;
+      expect(await get<Row[]>(path)).toMatchObject([
+        {
+          chain: 'Vea',
+          // 2 × 2.000 + 3.000 + 3.500
+          cents: 1050000,
+          prices: { 1: 200000, 2: 300000, 5: 350000 },
+          km: 0.1,
+        },
+        { chain: 'Coto', cents: 820000, prices: { 1: 210000, 2: 400000 } },
+      ]);
+    });
+
+    it('sin ubicación solo cuenta las tiendas online', async () => {
+      const rows = await get<Row[]>('/api/basket?items=1:1');
+      expect(rows).toMatchObject([{ chain: 'Coto', cents: 210000 }]);
+      await get('/api/basket?items=1', 400);
     });
   });
 
@@ -296,6 +383,8 @@ describe('Catálogo', () => {
         chain: 'Vea',
         rank: 1,
       });
+      // Lo del medio entre 3.000, 3.500, 4.000 y 18.000 por kilo
+      expect(result.typicalCents).toBe(375000);
     });
 
     it('el producto que se mira sale siempre, con su puesto', async () => {
@@ -312,6 +401,8 @@ describe('Catálogo', () => {
         { id: '4', isBrandData: false, durabilityScore: null },
         { id: '7', categoryIsEstimated: true },
       ]);
+      // Por año: $ 40.000, $ 41.667 y $ 58.333
+      expect(result.typicalCents).toBe(4166667);
     });
 
     it('una marca sin datos usa el promedio del mismo estudio', async () => {
@@ -329,9 +420,29 @@ describe('Catálogo', () => {
       expect(sizes).toEqual([
         { id: 0, label: 'Hasta 6 kg', products: 1 },
         { id: 1, label: '6,5 a 8 kg', products: 4 },
+        { id: 3, label: 'Semiautomáticos', products: 1 },
       ]);
       expect(ids(await get<Result>(`${path}?size=0`))).toEqual(['10']);
       expect(ids(await get<Result>(`${path}?size=-1`))).toContain('10');
+    });
+
+    it('un semiautomático no compite con los automáticos', async () => {
+      const path = '/api/categories/2/comparison';
+      expect(ids(await get<Result>(`${path}?productId=3`))).not.toContain('16');
+      const own = await get<Result>(`${path}?productId=16`);
+      expect(own.size).toBe(3);
+      expect(ids(own)).toEqual(['16']);
+    });
+
+    it('separa lo que es otro aparato, sin esconder lo barato', async () => {
+      const path = '/api/categories/7/comparison';
+      const electric = await get<Result>(`${path}?productId=31`);
+      expect(electric.sizes).toEqual([
+        { id: 0, label: 'Eléctricos', products: 2 },
+        { id: 1, label: 'A gas o a leña', products: 1 },
+      ]);
+      expect(ids(electric)).toEqual(['31', '32']);
+      expect(ids(await get<Result>(`${path}?productId=30`))).toEqual(['30']);
     });
 
     it('sin tamaños no esconde lo barato de verdad', async () => {
@@ -340,8 +451,11 @@ describe('Catálogo', () => {
     });
 
     it('sin años de vida útil, solo dice el precio', async () => {
-      const { items } = await get<Result>('/api/categories/3/comparison');
+      const { items, typicalCents } = await get<Result>(
+        '/api/categories/3/comparison',
+      );
       expect(items).toMatchObject([{ years: null, centsPerYear: null }]);
+      expect(typicalCents).toBe(500000);
     });
 
     it('cuánto se arregla', async () => {
@@ -404,11 +518,37 @@ describe('Catálogo', () => {
 
     it('los locales: las cadenas de una misma marca van juntas', async () => {
       expect(await get('/api/shops')).toEqual([
-        { name: 'Carrefour', chainIds: [4, 5], branches: 26, isOnline: false },
-        { name: 'Vea', chainIds: [1], branches: 2, isOnline: false },
-        { name: 'Día', chainIds: [2], branches: 1, isOnline: false },
-        { name: 'Coto', chainIds: [3], branches: 0, isOnline: true },
+        {
+          name: 'Carrefour',
+          chainIds: [4, 5],
+          branches: 26,
+          nearby: 0,
+          isOnline: false,
+        },
+        { name: 'Vea', chainIds: [1], branches: 2, nearby: 0, isOnline: false },
+        { name: 'Día', chainIds: [2], branches: 1, nearby: 0, isOnline: false },
+        {
+          name: 'Coto',
+          chainIds: [3],
+          branches: 0,
+          nearby: 0,
+          isOnline: true,
+        },
       ]);
+    });
+
+    it('los locales: cuántas sucursales tiene cada uno cerca', async () => {
+      const nearby = async (place: string) => {
+        const shops = await get<ShopBrand[]>(`/api/shops?${place}`);
+        return shops.map((shop) => `${shop.name}: ${shop.nearby}`);
+      };
+      expect(await nearby(HERE)).toEqual([
+        'Carrefour: 25',
+        'Vea: 2',
+        'Día: 0',
+        'Coto: 0',
+      ]);
+      expect(await nearby('lat=-31.5&lng=-64.3')).toContain('Carrefour: 1');
     });
 
     it('con qué conviene pagar hoy, por banco', async () => {
@@ -418,10 +558,25 @@ describe('Catálogo', () => {
       expect(byIssuer).toMatchObject([
         {
           issuer: 'Banco Nación',
-          promotions: [{ title: 'Miércoles 20%', shops: ['Vea'] }],
+          kind: 'bank',
+          promotions: [
+            { title: 'Miércoles 20%', audience: null, shops: ['Vea'] },
+            { title: 'Jubilados 50%', audience: 'jubilados' },
+          ],
         },
+        { issuer: 'Mi Carrefour', kind: 'club' },
       ]);
       await get('/api/promotions/today');
+    });
+
+    it('qué tarjetas y clubes se pueden marcar', async () => {
+      const options = await app
+        .get(CatalogService)
+        .findPaymentOptions('2026-12-23');
+      // La billetera solo tiene una promo vencida
+      expect(options).toMatchObject({ banks: ['Banco Nación'], wallets: [] });
+      expect(options.clubs.map((club) => club.name)).toContain('Club Día');
+      await get('/api/payment-options');
     });
 
     it('las categorías traen la foto de su producto más vendido', async () => {

@@ -43,6 +43,15 @@ describe('Guardado de promos', () => {
     ]);
   });
 
+  it('guarda para quién es, y lo saca si deja de decirlo', async () => {
+    const audience = () => db.query('SELECT audience FROM promotions');
+    const terms = 'Exclusivo cartera Payroll.';
+    await savePromos(db, MODO, [{ ...promo(), terms }], '2026-12-23');
+    expect(await audience()).toEqual([{ audience: 'si cobrás el sueldo ahí' }]);
+    await savePromos(db, MODO, [{ ...promo(), terms: null }], '2026-12-23');
+    expect(await audience()).toEqual([{ audience: null }]);
+  });
+
   it('saltea comercios que no tenemos y avisa cuáles', async () => {
     const result = await savePromos(
       db,

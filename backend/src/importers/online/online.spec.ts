@@ -119,6 +119,28 @@ describe('tiendas VTEX', () => {
     [['Almacén', 'Arroz'], 'Arroz', 'consumable'],
     [['Bebidas', 'Jugos', 'Listos'], 'Jugos: listos', 'consumable'],
     [['Limpieza', 'Lavavajillas'], 'Limpieza: lavavajillas', 'consumable'],
+    // Con el mismo nombre estaban el desodorante y el aromatizante de ambientes
+    [
+      ['Perfumería', 'Desodorantes', 'En aerosol'],
+      'Desodorantes: en aerosol',
+      'consumable',
+    ],
+    [
+      ['Limpieza', 'Desodorantes de ambiente', 'En aerosol'],
+      'Desodorantes de ambiente: en aerosol',
+      'consumable',
+    ],
+    // La gama y la presentación no dicen qué es la cosa
+    [
+      ['Perfumería', 'Maquillaje', 'Premium', 'Labiales', 'Regular'],
+      'Labiales',
+      'consumable',
+    ],
+    [
+      ['Perfumería', 'Tratamiento', 'Low Cost', 'Rostro', 'General', 'Regular'],
+      'Tratamiento: rostro',
+      'consumable',
+    ],
     [['Bazar', 'Cafeteras'], 'Bazar: cafeteras', 'durable'],
   ])('clasifica %j', (path, category, kind) => {
     const [offer] = readVtexProduct(vtexProduct([[500, 500, 1]]));
@@ -164,6 +186,22 @@ describe('Coto', () => {
         promo2Text: '2x1',
       },
     ]);
+  });
+
+  it('el descuento de la comunidad es solo para sus socios', () => {
+    const discount = {
+      textoDescuento: '30%',
+      precioDesc: '1288.00',
+      imagenDescuento: '/img/comunidad.png',
+    };
+    const [offer] = readCotoRecord(
+      record({ 'product.dtoDescuentos': [JSON.stringify([discount])] }),
+    );
+    expect(offer).toMatchObject({
+      promo1Cents: null,
+      promo2Cents: 128_800,
+      promo2Text: 'Comunidad Coto: 30% de descuento',
+    });
   });
 
   it('un código interno no se toma como universal', () => {
@@ -224,6 +262,28 @@ describe('productos durables', () => {
     ['LINEA BLANCA', 'durable'],
   ])('la sección "%s" es de algo %s', (section, kind) => {
     expect(sectionKind(section)).toBe(kind);
+  });
+});
+
+describe('remedios', () => {
+  const [offer] = readVtexProduct(vtexProduct([[500, 500, 1]]));
+  it.each([
+    [['Venta Bajo Receta', 'Sistema Nervioso'], 'Medicamentos con receta'],
+    [
+      ['Salud y Farmacia', 'Medicamentos Venta Libre', 'Digestivos'],
+      'Medicamentos de venta libre',
+    ],
+  ])('%j → %s', (path, category) => {
+    const name = 'Ibuprofeno 600 mg x 10 comprimidos';
+    expect(classify({ ...offer, name, path })).toMatchObject({
+      category,
+      isMedicine: true,
+    });
+  });
+
+  it('una crema de farmacia no es un remedio', () => {
+    const path = ['Dermocosmética', 'Cremas'];
+    expect(classify({ ...offer, path })?.isMedicine).toBe(false);
   });
 });
 

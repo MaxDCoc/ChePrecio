@@ -11,8 +11,9 @@ import {
   sendRows,
 } from '../shared/database';
 import type { StorePrice } from '../shared/price-diff';
-import { replaceChainPrices } from '../shared/prices';
+import { addPrices, replaceChainPrices } from '../shared/prices';
 import { saveProducts } from '../shared/products';
+import { refreshSummaries } from '../shared/summaries';
 import {
   type ClassifiedOffer,
   classify,
@@ -20,11 +21,13 @@ import {
 } from './categories';
 import { checkDevice, isDeviceName, modelIsEnough } from './durables';
 import type { OnlineOffer } from './offer';
+import type { DeliveryArea } from './stores';
 
 export interface StoreInfo {
   name: string;
   chain: string;
   url: string;
+  area?: DeliveryArea;
 }
 
 // Guarda lo que vende hoy una tienda online: productos, foto, categoría y
@@ -45,31 +48,9 @@ export async function saveOnlineStore(
       url: store.url,
     });
     const chainId = await findChain(tx, store.chain);
-    const storeId = await findOnlineStore(tx, chainId, store.name);
+    const storeId = await findOnlineStore(tx, chainId, store);
 
-    const unique = new Map(offers.map((offer) => [codeOf(offer), offer]));
-    await matchByModel(tx, chainId, [...unique.values()]);
-    const productIds = await saveProducts(
-      tx,
-      [...unique].map(([code, offer]) => ({
-        code,
-        chainIds: offer.barcode ? [] : [chainId],
-        name: offer.name,
-        brand: offer.brand,
-        // Los 8 kg de un lavarropas no son su contenido
-        content:
-          offer.kind === 'consumable' ? findContent(offer.name, 0, '') : null,
-      })),
-    );
-    const idOf = new Map(
-      [...unique.keys()].map((code, i) => [code, productIds[i]]),
-    );
-    const rows = offers.map((offer) => ({
-      ...offer,
-      productId: idOf.get(codeOf(offer)) as string,
-    }));
-    await describeProducts(tx, rows);
-
+    const rows = await saveOfferedProducts(tx, chainId, offers);
     const prices = cheapestPerProduct(rows, storeId);
     await replaceChainPrices(tx, {
       sourceId,
@@ -80,6 +61,75 @@ export async function saveOnlineStore(
     });
     await recordRun(tx, sourceId, date, rawOffers.length, prices.length);
     return prices.length;
+  });
+}
+
+// Los productos de una tienda, con su foto y su categoría
+async function saveOfferedProducts(
+  db: Database,
+  chainId: number,
+  offers: ClassifiedOffer[],
+): Promise<SavedOffer[]> {
+  const unique = new Map(offers.map((offer) => [codeOf(offer), offer]));
+  await matchByModel(db, chainId, [...unique.values()]);
+  const productIds = await saveProducts(
+    db,
+    [...unique].map(([code, offer]) => ({
+      code,
+      chainIds: offer.barcode ? [] : [chainId],
+      name: offer.name,
+      brand: offer.brand,
+      content: contentOf(offer),
+    })),
+  );
+  const idOf = new Map(
+    [...unique.keys()].map((code, i) => [code, productIds[i]]),
+  );
+  const rows = offers.map((offer) => ({
+    ...offer,
+    productId: idOf.get(codeOf(offer)) as string,
+  }));
+  await describeProducts(db, rows);
+  return rows;
+}
+
+// Los 8 kg de un lavarropas no son su contenido. El de un remedio no se guarda
+// para no compararlos por mililitro: no son intercambiables.
+function contentOf(offer: ClassifiedOffer) {
+  return offer.kind === 'consumable' && !offer.isMedicine
+    ? findContent(offer.name, 0, '')
+    : null;
+}
+
+// Guarda un producto que alguien acaba de buscar y no estaba, con el precio de
+// las tiendas que lo tienen. Los demás precios de esas tiendas no se tocan.
+export async function saveFoundOffers(
+  db: DataSource,
+  code: string,
+  found: { store: StoreInfo; offers: OnlineOffer[] }[],
+  date: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    // Si dos personas buscan lo mismo a la vez, va una después de la otra
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [code]);
+    for (const { store, offers } of found) {
+      const classified = offers.map(classify).filter((offer) => offer !== null);
+      if (classified.length === 0) continue;
+      const sourceId = await findSourceId(tx, {
+        name: store.name,
+        kind: 'prices',
+        url: store.url,
+      });
+      const chainId = await findChain(tx, store.chain);
+      const storeId = await findOnlineStore(tx, chainId, store);
+      const rows = await saveOfferedProducts(tx, chainId, classified);
+      const prices = cheapestPerProduct(rows, storeId);
+      await addPrices(tx, sourceId, prices, date);
+      await refreshSummaries(
+        tx,
+        prices.map((price) => price.productId),
+      );
+    }
   });
 }
 
@@ -153,19 +203,26 @@ async function findChain(db: Database, name: string): Promise<number> {
 async function findOnlineStore(
   db: Database,
   chainId: number,
-  name: string,
+  { name, area }: StoreInfo,
 ): Promise<number> {
+  const place = [area?.lat ?? null, area?.lng ?? null, area?.km ?? null];
   const [found] = await select<{ id: number }>(
     db,
     'SELECT id FROM stores WHERE chain_id = $1 AND is_online',
     [chainId],
   );
-  if (found) return found.id;
+  if (found) {
+    await db.query(
+      `UPDATE stores SET lat = $2, lng = $3, delivery_km = $4 WHERE id = $1`,
+      [found.id, ...place],
+    );
+    return found.id;
+  }
   const [added] = await select<{ id: number }>(
     db,
-    `INSERT INTO stores (chain_id, name, is_online)
-     VALUES ($1, $2, true) RETURNING id`,
-    [chainId, name],
+    `INSERT INTO stores (chain_id, name, is_online, lat, lng, delivery_km)
+     VALUES ($1, $2, true, $3, $4, $5) RETURNING id`,
+    [chainId, name, ...place],
   );
   return added.id;
 }
@@ -238,7 +295,7 @@ async function describeProducts(
     existing.map((row) => row.name).filter((name) => !isDeviceName(name)),
   );
   const nameOf = (offer: SavedOffer) => {
-    if (offer.isOwnCategory) return offer.category;
+    if (offer.isOwnCategory || offer.isMedicine) return offer.category;
     const name = translations.get(offer.section);
     // Aunque los demás de su categoría sean televisores, el soporte no lo es
     const isWrong =
@@ -277,8 +334,7 @@ async function describeProducts(
            AND (p.category_id IS NULL OR p.category_is_estimated))
          OR (p.model IS NULL AND n.model IS NOT NULL))`,
     (offer) => {
-      const content =
-        offer.kind === 'consumable' ? findContent(offer.name, 0, '') : null;
+      const content = contentOf(offer);
       return [
         offer.productId,
         offer.name,

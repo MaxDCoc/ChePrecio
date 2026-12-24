@@ -2,12 +2,14 @@
 import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import {
   BarcodeDto,
+  BasketDto,
   CategoryIdDto,
   ComparisonDto,
   DealsDto,
   FindCategoriesDto,
   PlaceDto,
   ProductIdDto,
+  ProductListDto,
   SearchDto,
 } from './catalog.dto';
 import { CatalogService } from './catalog.service';
@@ -32,6 +34,13 @@ export class CatalogController {
     return this.catalog.findByBarcode(code);
   }
 
+  // Los precios de hoy de una lista: los favoritos, lo que se miró
+  @Get('products/list')
+  @Header(...CACHE)
+  findList(@Query() { ids }: ProductListDto) {
+    return this.catalog.findProducts(ids.split(','));
+  }
+
   @Get('products/:id')
   @Header(...CACHE)
   findProduct(@Param() { id }: ProductIdDto) {
@@ -45,6 +54,13 @@ export class CatalogController {
     return this.catalog.findOffers(id, place);
   }
 
+  // Cuánto sale la lista entera en cada lugar
+  @Get('basket')
+  @Header(...CACHE)
+  findBasket(@Query() options: BasketDto) {
+    return this.catalog.findBasket(options);
+  }
+
   // Lo más rebajado, cerca y online
   @Get('deals')
   @Header(...CACHE)
@@ -54,8 +70,8 @@ export class CatalogController {
 
   @Get('shops')
   @Header(...CACHE)
-  findShops() {
-    return this.catalog.findShops();
+  findShops(@Query() place: PlaceDto) {
+    return this.catalog.findShops(place);
   }
 
   // Con qué conviene pagar hoy
@@ -63,6 +79,12 @@ export class CatalogController {
   @Header(...CACHE)
   findPromotions() {
     return this.catalog.findPromotions();
+  }
+
+  @Get('payment-options')
+  @Header(...CACHE)
+  findPaymentOptions() {
+    return this.catalog.findPaymentOptions();
   }
 
   // Sin búsqueda, las más vendidas

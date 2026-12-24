@@ -60,11 +60,25 @@ export async function replaceChainPrices(
   );
 }
 
-// Cada día cambian unos 30.000 precios (5 MB). Con un mes de historial la
-// base entra en los 500 MB del plan gratis de Supabase.
-const HISTORY_DAYS = 30;
+// Suma precios sin tocar los demás. Si uno ya estaba, queda el que estaba.
+export async function addPrices(
+  db: Database,
+  sourceId: number,
+  prices: StorePrice[],
+  date: string,
+): Promise<void> {
+  await insertPrices(
+    db,
+    sourceId,
+    prices.map((price) => ({ ...price, validFrom: date, validTo: null })),
+  );
+}
 
-// Borra los precios que dejaron de valer hace más de un mes
+// Cada día cambian unos 35.000 precios (6 MB). Con tres semanas de historial la
+// base entra en los 500 MB del plan gratis de Supabase.
+const HISTORY_DAYS = 20;
+
+// Borra los precios que dejaron de valer hace más de tres semanas
 export async function removeOldHistory(
   db: Database,
   today: string,
@@ -243,7 +257,9 @@ async function insertPrices(
        valid_from, valid_to)
      SELECT ${sourceId}, n.* FROM unnest(
        $1::bigint[], $2::int[], $3::bigint[], $4::bigint[], $5::text[],
-       $6::bigint[], $7::text[], $8::text[], $9::date[], $10::date[]) AS n`,
+       $6::bigint[], $7::text[], $8::text[], $9::date[], $10::date[]) AS n
+     ON CONFLICT (product_id, group_id, source_id) WHERE valid_to IS NULL
+       DO NOTHING`,
     ({ price, groupId }) => [
       price.productId,
       groupId,

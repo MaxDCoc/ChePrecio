@@ -81,6 +81,18 @@ export class DealsDto extends PlaceDto {
   chains?: string;
 }
 
+export class ProductListDto {
+  // "12,34"
+  @Matches(/^\d{1,18}(,\d{1,18}){0,59}$/)
+  ids: string;
+}
+
+export class BasketDto extends PlaceDto {
+  // El producto y cuántos: "12:2,34:1"
+  @Matches(/^\d{1,18}:\d{1,2}(,\d{1,18}:\d{1,2}){0,59}$/)
+  items: string;
+}
+
 export class ComparisonDto extends PlaceDto {
   // El producto que se está mirando: sale siempre, con su puesto
   @IsOptional()

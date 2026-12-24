@@ -9,13 +9,13 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `products` | Un producto: nombre, marca, categoría, modelo, foto y contenido (500 `g`, 1500 `ml`). `sepa_name` es cómo lo llama el SEPA, si es distinto |
 | `product_codes` | Sus códigos. Con `chain_id` vacío es un código de barras universal; si no, vale solo en esa cadena |
 | `brands`, `categories` | Marcas y categorías. `categories.kind` dice si se consume (`consumable`) o dura (`durable`) |
-| `chains`, `stores` | Cadenas y sucursales con su ubicación. Las tiendas online tienen `is_online` |
+| `chains`, `stores` | Cadenas y sucursales con su ubicación. Las tiendas online tienen `is_online`; las que entregan en una sola zona, también el centro y `delivery_km` |
 | `store_groups` | Sucursales de una cadena que tienen el mismo precio en un producto. Evita guardar lo mismo miles de veces |
-| `prices` | El precio de un producto en un grupo de sucursales. Vigente si `valid_to` está vacío; si no, es historial (un mes) |
+| `prices` | El precio de un producto en un grupo de sucursales. Vigente si `valid_to` está vacío; si no, es historial (20 días) |
 | `current_prices` | Vista con los precios vigentes, lista para usar (ver abajo) |
 | `product_summaries` | En cuántos lugares se vende cada producto, desde qué precio y cuál es el normal. Se calcula al final de cada carga, para que buscar sea instantáneo |
 | `deals` | Lo que está rebajado de verdad en cada grupo de sucursales. Se calcula al final de cada carga, para el inicio de la app |
-| `promotions` | Promos de medios de pago. `promotion_chains` y `promotion_payment_methods` dicen dónde y con qué |
+| `promotions` | Promos de medios de pago. `promotion_chains` y `promotion_payment_methods` dicen dónde y con qué; `audience`, para quién, si no alcanza con tener la tarjeta ("jubilados") |
 | `payment_methods` | Bancos, tarjetas y billeteras |
 | `lifespans` | Años de vida útil por categoría y, a veces, por marca |
 | `durability_scores` | Puntaje oficial de durabilidad de Francia, de 0 a 10, por modelo de televisor y lavarropas |
@@ -36,7 +36,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 - Una oferta se mide contra lo más bajo entre el precio de lista y lo que el producto sale normalmente (`deals.was_cents`): así no cuenta un "antes" inflado. Tiene que bajar 25% y mil pesos o más, y no pedir nada a cambio. "2do al 50%" no entra.
 - La vida útil es un promedio, salvo que `isBrandData` diga que es de la marca. Hay que aclararlo en pantalla, con la fuente.
 - Los años de dos marcas solo se comparan si salen del mismo estudio. Si hay datos por marca, las que no tienen usan el promedio de ese estudio, no el de otro: si no, un celular de marca desconocida (5,1 años según la ONU) le ganaría a un Samsung (3,9 según PROMPT).
-- Lo que dura se compara entre tamaños parecidos: un televisor de 32" siempre sale menos por año que uno de 65". El tamaño se lee del nombre (`sizes.ts`).
+- Lo que dura se compara entre tamaños parecidos: un televisor de 32" siempre sale menos por año que uno de 65". El tamaño se lee del nombre (`sizes.ts`). Ahí también se separa lo que es otro aparato: un lavarropas semiautomático de uno automático, un caloventor de un calefactor a gas, una aspiradora robot de una común.
 - `durability_score` es un puntaje de 0 a 10, no años. Es el promedio de los modelos que esa marca vende en Francia, que no siempre son los de acá. Tampoco se comparan televisores con lavarropas: cada producto se puntúa con sus propias reglas.
 - Si `category_is_estimated` es verdadero, la categoría no la dijo ninguna tienda: se dedujo del nombre, y 1 de cada 10 está mal. Hay que aclararlo en pantalla. Muchos de esos productos tienen además un precio viejo que la cadena nunca actualizó: por eso "¿Cuál me conviene?" ignora los que cuestan menos del 25% de lo normal en su categoría.
 
@@ -50,8 +50,11 @@ Lo resuelve el backend, en `backend/src/catalog`. Las consultas están en `catal
 | `GET /api/products/barcode/7790387013627` | El producto de ese código de barras |
 | `GET /api/products/918` | Un producto |
 | `GET /api/products/918/offers?lat=-34.6&lng=-58.4&km=5` | **¿Dónde está más barato?** Sucursales a esa distancia, tiendas online y promos de hoy. Sin ubicación, solo online |
+| `GET /api/basket?items=918:2,34:1&lat=…&lng=…&km=5` | Cuánto sale una lista entera en cada cadena. Primero, donde está todo |
+| `GET /api/products/list?ids=918,34` | Los precios de hoy de una lista de productos |
+| `GET /api/payment-options` | Los bancos, billeteras y clubes que tienen promos, para que cada uno marque los suyos |
 | `GET /api/deals?lat=…&lng=…&km=5` | Lo más rebajado de cada categoría, cerca y online. Con `chains=1,2,3`, solo en esas cadenas |
-| `GET /api/shops` | Los locales. Los formatos de una misma marca (Carrefour Express, Market…) van juntos |
+| `GET /api/shops?lat=&lng=&km=` | Los locales, primero los que tienen sucursales cerca. Los formatos de una misma marca (Carrefour Express, Market…) van juntos |
 | `GET /api/promotions/today` | Con qué conviene pagar hoy, por banco o billetera |
 | `GET /api/categories` | Las categorías para empezar a comparar. Con `?search=`, las que coinciden |
 | `GET /api/categories/289/comparison?lat=…&lng=…&km=5` | **¿Cuál me conviene?** Por kilo o litro si se consume; por año de uso si dura |
@@ -66,7 +69,7 @@ Casi todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos 
 
 | Pipeline | Cuándo | Qué hace |
 | --- | --- | --- |
-| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online, Cuenta DNI, marcas mal cargadas y categorías estimadas |
+| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online y farmacias, promos de Carrefour y Changomás, Cuenta DNI, marcas mal cargadas y categorías estimadas |
 | [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y de puntajes de durabilidad, y anota en un issue los estudios nuevos que encuentra |
 | [Monitor de la base](../.github/workflows/base-de-datos.yml) | Cuatro veces por día | Evita que Supabase la pause. Avisa si no responde, si se está llenando o si una fuente dejó de actualizarse |
 | Copia de la base | Todas las noches | Corre en un repositorio privado, porque las copias tienen datos de usuarios |
@@ -93,7 +96,8 @@ Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican
 | `npm run migration:run` | Crea las tablas | |
 | `npm run import:sepa` | Precios por sucursal, el último día publicado | [SEPA](https://datos.produccion.gob.ar/dataset/sepa-precios) |
 | `npm run import:lifespan` | Vida útil y arreglos | PROMPT, ONU, HOP, encuesta de Perú, índice de durabilidad de Francia, Open Repair |
-| `npm run import:online` | Tiendas online: precio, foto y categoría | 12 tiendas |
+| `npm run import:online` | Tiendas online: precio, foto y categoría | Supermercados, farmacias, perfumerías y casas de electrodomésticos: la lista está en `stores.ts` |
+| `npm run import:store-promos` | Promos de Carrefour y Changomás con bancos, billeteras y clubes | Sus páginas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |
 | `npm run correct:brands` | Corrige las marcas mal cargadas: si el nombre dice otra marca conocida, vale la del nombre | Los nombres ya cargados |
