@@ -28,6 +28,7 @@
     "import:modo": "ts-node src/importers/modo/run.ts",
     "import:online": "ts-node src/importers/online/run.ts",
     "import:cuenta-dni": "ts-node src/importers/cuenta-dni/run.ts",
+    "correct:brands": "ts-node src/importers/brands/run.ts",
     "estimate:categories": "ts-node src/importers/categories/run.ts",
     "db:check": "ts-node src/monitor/run.ts"
   },

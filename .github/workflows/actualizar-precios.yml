@@ -59,6 +59,13 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run import:cuenta-dni
 
+      # Las tiendas a veces eligen mal la marca, y de ella salen los años de uso
+      - name: Marcas mal cargadas
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run correct:brands
+
       # Al final: aprende de lo que clasificaron las tiendas
       - name: Categorías estimadas
         if: ${{ !cancelled() }}
