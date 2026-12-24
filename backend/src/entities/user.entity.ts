@@ -1,26 +1,20 @@
 // src/entities/user.entity.ts
 import {
-  Column,
   CreateDateColumn,
   Entity,
   JoinTable,
   ManyToMany,
   PrimaryColumn,
-  Unique,
 } from 'typeorm';
 import { PaymentMethod } from './payment-method.entity';
 
-// El ingreso y la contraseña los maneja Supabase Auth.
+// El mail, el ingreso y la contraseña los maneja Supabase Auth.
 // Acá solo va lo que necesita ChePrecio.
 @Entity('users')
-@Unique('users_email_key', ['email'])
 export class User {
   // El mismo id que da Supabase Auth (el "sub" del token)
   @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'users_pkey' })
   id: string;
-
-  @Column({ type: 'text' })
-  email: string;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

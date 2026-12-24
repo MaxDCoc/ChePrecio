@@ -5,18 +5,20 @@ import { EncodeSansSemiCondensed_700Bold } from '@expo-google-fonts/encode-sans-
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { SplashScreen, Stack, usePathname } from 'expo-router';
+import { router, SplashScreen, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { setOnRecovery, startAccount } from '@/account';
 import { queryClient } from '@/api/queries';
 import { Splash } from '@/components/Splash';
 import { refreshPlace } from '@/hooks/usePlace';
 import { setEntranceDone } from '@/hooks/useEntrance';
 import { ThemeProvider } from '@/theme';
 import { appearanceReady, useChosenTheme } from '@/theme/appearance';
+import '@/web.css';
 
 // Si se entra por un enlace a un producto, atrás queda el inicio
 export const unstable_settings = { initialRouteName: '(tabs)' };
@@ -42,6 +44,10 @@ export default function RootLayout() {
   }, [isReady]);
 
   useEffect(() => void refreshPlace(), []);
+  useEffect(startAccount, []);
+  useEffect(() => {
+    setOnRecovery(() => router.replace('/clave'));
+  }, []);
 
   // Al volver a la app, los precios que quedaron viejos se piden de nuevo
   useEffect(() => {

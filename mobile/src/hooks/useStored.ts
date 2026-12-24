@@ -29,7 +29,7 @@ export function createStored<T>(key: string, initial: T) {
 
   const subscribe = (listener: () => void) => {
     listeners.add(listener);
-    return () => listeners.delete(listener);
+    return () => void listeners.delete(listener);
   };
   const useStored = () =>
     useSyncExternalStore(
@@ -38,5 +38,5 @@ export function createStored<T>(key: string, initial: T) {
       () => initial,
     );
 
-  return { useStored, set, get: () => value, ready };
+  return { useStored, set, get: () => value, ready, subscribe };
 }

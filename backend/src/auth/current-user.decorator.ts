@@ -4,8 +4,6 @@ import { Request } from 'express';
 
 export interface CurrentUserPayload {
   id: string;
-  email: string;
-  role: string;
 }
 
 // Extendemos el tipo Request de Express para que sepa que

@@ -12,6 +12,7 @@ import { VagueCategories1798110000000 } from '../src/migrations/1798110000000-Va
 import { DeliveryAreas1798120000000 } from '../src/migrations/1798120000000-DeliveryAreas';
 import { PromoAudience1798130000000 } from '../src/migrations/1798130000000-PromoAudience';
 import { Departments1798140000000 } from '../src/migrations/1798140000000-Departments';
+import { Accounts1798150000000 } from '../src/migrations/1798150000000-Accounts';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -46,6 +47,7 @@ export async function createTestDatabase(options = { migrate: true }) {
       DeliveryAreas1798120000000,
       PromoAudience1798130000000,
       Departments1798140000000,
+      Accounts1798150000000,
     ],
   });
   await db.initialize();

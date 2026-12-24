@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import {
   type LayoutChangeEvent,
   RefreshControl,
@@ -10,13 +11,16 @@ import {
 import { categoriesQuery, dealsQuery, queryClient } from '@/api/queries';
 import type {
   CategoryResult,
+  Department,
   IssuerPromotions,
   ProductResult,
   ShopBrand,
 } from '@/api/types';
 import { Backdrop } from '@/components/Backdrop';
+import { Card } from '@/components/Card';
 import { DealsStage } from '@/components/DealsStage';
 import { Doors } from '@/components/Doors';
+import { MenuRow } from '@/components/MenuRow';
 import { ErrorMessage } from '@/components/Message';
 import { Section } from '@/components/Section';
 import { Shelf } from '@/components/Shelf';
@@ -29,6 +33,7 @@ import {
   ShopTile,
 } from '@/components/Tiles';
 import { useEntranceDone } from '@/hooks/useEntrance';
+import { useInterests } from '@/hooks/useInterests';
 import { useMyPayments } from '@/hooks/usePayments';
 import { usePlace } from '@/hooks/usePlace';
 import { useRecents } from '@/hooks/useRecents';
@@ -44,9 +49,14 @@ export default function HomeScreen() {
   const mine = useMyPayments();
   const recents = useRecents();
   const isReady = useEntranceDone();
-  const deals = useQuery(dealsQuery(place));
+  const interests = useInterests();
+  const deals = useQuery(dealsQuery(place, interests));
   const { data: banks } = useTodayPromos();
-  const { data: categories } = useQuery(categoriesQuery());
+  const { data } = useQuery(categoriesQuery());
+  const categories = useMemo(
+    () => data && firstMine(data, interests),
+    [data, interests],
+  );
   const { here: shops } = useShops();
   const myBanks = banks?.slice(0, 10) ?? [];
 
@@ -151,6 +161,19 @@ export default function HomeScreen() {
             />
           </Section>
         )}
+        {interests.length === 0 && (
+          <View style={styles.invite}>
+            <Card style={styles.inviteCard}>
+              <MenuRow
+                isFirst
+                icon="star-outline"
+                title="Elegí qué querés ver"
+                detail="Y sus ofertas te aparecen primero"
+                onPress={() => router.navigate('/gustos')}
+              />
+            </Card>
+          </View>
+        )}
         {categories && categories.length > 0 && (
           <Section
             title="Lo más buscado"
@@ -197,6 +220,16 @@ export default function HomeScreen() {
   );
 }
 
+// Las de los rubros elegidos, adelante; el resto queda en su orden
+const firstMine = (categories: CategoryResult[], interests: Department[]) => {
+  const isMine = ({ department }: CategoryResult) =>
+    department !== null && interests.includes(department);
+  return [
+    ...categories.filter(isMine),
+    ...categories.filter((one) => !isMine(one)),
+  ];
+};
+
 const bankKey = (bank: IssuerPromotions) => bank.issuer;
 const categoryKey = (category: CategoryResult) => String(category.id);
 const productKey = (product: ProductResult) => product.id;
@@ -211,5 +244,7 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDE + space.l * 2,
     alignSelf: 'center',
   },
+  invite: { paddingHorizontal: space.l, paddingTop: space.xl },
+  inviteCard: { paddingVertical: space.xs },
   error: { margin: space.l, marginBottom: 30, borderRadius: 24 },
 });

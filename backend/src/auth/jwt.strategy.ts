@@ -4,12 +4,11 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import * as jwksRsa from 'jwks-rsa';
 import { AppConfigService } from '../config/app.config';
+import type { CurrentUserPayload } from './current-user.decorator';
 
 // Tiparlo elimina los "Unsafe member access on an `any` value"
 interface SupabaseJwtPayload {
   sub: string;
-  email: string;
-  role: string;
 }
 
 @Injectable()
@@ -25,21 +24,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         jwksUri: `${config.supabaseUrl}/auth/v1/.well-known/jwks.json`,
       }),
       algorithms: ['ES256'],
+      // Que sea un ingreso de esta base, y no otra clase de llave
+      issuer: `${config.supabaseUrl}/auth/v1`,
+      audience: 'authenticated',
     });
   }
 
-  // Tipamos el parámetro como SupabaseJwtPayload en vez de any
-  // y marcamos el método async sin await con Promise<...> explícito,
-  // eso resuelve el warning de "Async method has no await expression"
-  validate(payload: SupabaseJwtPayload): {
-    id: string;
-    email: string;
-    role: string;
-  } {
-    return {
-      id: payload.sub,
-      email: payload.email,
-      role: payload.role,
-    };
+  validate({ sub }: SupabaseJwtPayload): CurrentUserPayload {
+    return { id: sub };
   }
 }

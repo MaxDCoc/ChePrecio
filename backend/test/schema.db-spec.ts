@@ -30,6 +30,7 @@ const TABLES = [
   'store_groups',
   'stores',
   'user_payment_methods',
+  'user_settings',
   'users',
 ];
 
@@ -82,7 +83,7 @@ describe('Esquema de la base', () => {
     await destroy();
   });
 
-  it('crea las 23 tablas con la protección por fila activa', async () => {
+  it('crea las 24 tablas con la protección por fila activa', async () => {
     const rows = await db.query<{ tablename: string; rowsecurity: boolean }[]>(
       `SELECT tablename, rowsecurity FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'migrations'
@@ -273,7 +274,7 @@ describe('Esquema de la base', () => {
 
   it('borrar un usuario borra lo suyo, pero no los productos', async () => {
     const user = randomUUID();
-    await insert('users', { id: user, email: 'prueba@example.com' });
+    await insert('users', { id: user });
     const card = await insert('payment_methods', {
       issuer: 'Banco de prueba',
       kind: 'credit',

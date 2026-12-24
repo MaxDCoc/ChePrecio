@@ -1,6 +1,7 @@
 import { type Href, router, usePathname } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAccount } from '@/account';
 import { useAlerts } from '@/hooks/useAlerts';
 import { useBasketCount } from '@/hooks/useBasket';
 import { usePlace } from '@/hooks/usePlace';
@@ -49,6 +50,7 @@ export function HeadBar({ search }: { search: HeadSearch }) {
   const path = usePathname();
   const { unseen } = useAlerts();
   const count = useBasketCount();
+  const account = useAccount();
   return (
     <View
       style={[
@@ -88,6 +90,17 @@ export function HeadBar({ search }: { search: HeadSearch }) {
             color="onHead"
             onPress={() => router.navigate('/lista')}
           />
+          {isWide && !account && (
+            <Press
+              accessibilityRole="link"
+              style={styles.enter}
+              onPress={() => router.navigate('/ingresar')}
+            >
+              <Text variant="small" color="onSun" style={base.enter}>
+                Ingresar
+              </Text>
+            </Press>
+          )}
         </View>
       </View>
       {isWide ? (
@@ -226,6 +239,10 @@ function PlaceButton() {
   );
 }
 
+const base = StyleSheet.create({
+  enter: { fontFamily: fonts.textBold, fontSize: 15 },
+});
+
 const useStyles = themed((colors) => ({
   head: {
     width: '100%',
@@ -242,7 +259,19 @@ const useStyles = themed((colors) => ({
     gap: space.xl,
   },
   wideFields: { flex: 1, maxWidth: 620 },
-  actions: { flexDirection: 'row', marginRight: -space.s },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: -space.s,
+  },
+  enter: {
+    minHeight: 40,
+    justifyContent: 'center',
+    marginHorizontal: space.s,
+    paddingHorizontal: space.l,
+    borderRadius: radius.full,
+    backgroundColor: colors.sun,
+  },
   bottom: {
     alignSelf: 'stretch',
     flexDirection: 'row',

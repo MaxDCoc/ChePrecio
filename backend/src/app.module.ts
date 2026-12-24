@@ -7,7 +7,7 @@ import { AppService } from './app.service';
 import { AppConfigModule } from './config/config.module';
 import { validationSchema } from './config/env.config';
 import { ENTITIES } from './entities';
-import { AuthModule } from './auth/auth.module';
+import { AccountModule } from './account/account.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { AiModule } from './ai/ai.module';
 import { CatalogModule } from './catalog/catalog.module';
@@ -38,7 +38,7 @@ import { databaseSsl } from './config/database-ssl';
       }),
     }),
 
-    AuthModule,
+    AccountModule,
     SupabaseModule,
     AiModule,
     CatalogModule,

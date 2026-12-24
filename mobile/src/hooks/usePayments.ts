@@ -1,18 +1,18 @@
 import { useMemo } from 'react';
 import { createStored } from './useStored';
 
-// Los bancos, billeteras y clubes que marcó la persona. Quedan en el teléfono:
-// al servidor no se le cuenta qué tarjetas tiene cada uno.
-const stored = createStored<string[]>('payments', []);
+// Los bancos, billeteras y clubes que marcó la persona. Sin cuenta quedan solo
+// en el teléfono.
+export const paymentsStore = createStored<string[]>('payments', []);
 
 export function useMyPayments(): ReadonlySet<string> {
-  const names = stored.useStored();
+  const names = paymentsStore.useStored();
   return useMemo(() => new Set(names), [names]);
 }
 
 export function togglePayment(name: string) {
-  const names = stored.get();
-  stored.set(
+  const names = paymentsStore.get();
+  paymentsStore.set(
     names.includes(name)
       ? names.filter((other) => other !== name)
       : [...names, name],

@@ -23,35 +23,55 @@ export class ApiError extends Error {
 
 type Params = Record<string, string | number | null | undefined>;
 
-export async function get<T>(
+interface Options {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  params?: Params;
+  // Un FormData viaja como está; lo demás, como JSON
+  body?: object;
+  token?: string;
+  signal?: AbortSignal;
+  timeout?: number;
+}
+
+// Estos traen una explicación escrita para la persona
+const EXPLAINED = [401, 404, 409, 429];
+
+export async function request<T>(
   path: string,
-  params: Params = {},
-  signal?: AbortSignal,
+  { method, params = {}, body, token, signal, timeout }: Options = {},
 ): Promise<T> {
   const query = Object.entries(params)
     .filter(([, value]) => value !== null && value !== undefined)
     .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
     .join('&');
+  const isForm = body instanceof FormData;
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body && !isForm) headers['Content-Type'] = 'application/json';
 
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.addEventListener('abort', cancel);
-  const timer = setTimeout(cancel, TIMEOUT_MS);
+  const timer = setTimeout(cancel, timeout ?? TIMEOUT_MS);
   try {
     const response = await fetch(`${BASE_URL}${path}${query && `?${query}`}`, {
+      method,
+      headers,
+      body: isForm ? body : body && JSON.stringify(body),
       signal: controller.signal,
     });
     if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as {
+      const answer = (await response.json().catch(() => null)) as {
         message?: string | string[];
       } | null;
       const message =
-        response.status === 404 && typeof body?.message === 'string'
-          ? body.message
+        EXPLAINED.includes(response.status) &&
+        typeof answer?.message === 'string'
+          ? answer.message
           : 'El servidor no pudo responder. Probá de nuevo en un rato.';
       throw new ApiError(message, response.status);
     }
-    return (await response.json()) as T;
+    return (response.status === 204 ? undefined : await response.json()) as T;
   } catch (error) {
     if (error instanceof ApiError || signal?.aborted) throw error;
     throw new ApiError(
@@ -63,3 +83,6 @@ export async function get<T>(
     signal?.removeEventListener('abort', cancel);
   }
 }
+
+export const get = <T>(path: string, params?: Params, signal?: AbortSignal) =>
+  request<T>(path, { params, signal });

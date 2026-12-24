@@ -16,6 +16,7 @@ import { PromoRow } from '@/components/PromoList';
 import { Section } from '@/components/Section';
 import { Grid } from '@/components/Shelf';
 import { SkeletonRows } from '@/components/Skeleton';
+import { useInterests } from '@/hooks/useInterests';
 import { useMyPayments } from '@/hooks/usePayments';
 import { usePlace } from '@/hooks/usePlace';
 import { useShops, useTodayPromos } from '@/hooks/useShops';
@@ -27,12 +28,13 @@ const keyOf = (deal: Deal) => deal.id;
 export default function DealsScreen() {
   const { local = ALL } = useLocalSearchParams<{ local?: string }>();
   const place = usePlace();
+  const interests = useInterests();
   const { data: shops, here = [] } = useShops();
   const shop = shops?.find(({ name }) => name === local);
   // Uno de otra zona se puede abrir desde "Locales": también va en la lista
   const options = shop && !here.includes(shop) ? [shop, ...here] : here;
   const { data, error, isPlaceholderData, refetch } = useQuery({
-    ...dealsQuery(place, shop?.chainIds),
+    ...dealsQuery(place, interests, shop?.chainIds),
     // Con un local elegido, primero hay que saber cuáles son sus cadenas
     enabled: local === ALL || shops !== undefined,
   });

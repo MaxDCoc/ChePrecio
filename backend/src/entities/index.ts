@@ -20,6 +20,7 @@ import { Source } from './source.entity';
 import { StoreGroup } from './store-group.entity';
 import { Store } from './store.entity';
 import { User } from './user.entity';
+import { UserSettings } from './user-settings.entity';
 
 export * from './brand.entity';
 export * from './category.entity';
@@ -42,6 +43,7 @@ export * from './source.entity';
 export * from './store-group.entity';
 export * from './store.entity';
 export * from './user.entity';
+export * from './user-settings.entity';
 
 // Lista única: la usan la app, el CLI de migraciones y los scripts
 export const ENTITIES = [
@@ -66,4 +68,5 @@ export const ENTITIES = [
   StoreGroup,
   Store,
   User,
+  UserSettings,
 ];

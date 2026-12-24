@@ -62,6 +62,10 @@ export class OwnedItem {
   @Column({ name: 'bought_on', type: 'date' })
   boughtOn: string;
 
+  // Solo se acuerda los años: las fechas van a la mitad de cada uno
+  @Column({ name: 'only_years', type: 'boolean', default: false })
+  onlyYears: boolean;
+
   @Column({ name: 'warranty_until', type: 'date', nullable: true })
   warrantyUntil: string | null;
 

@@ -11,6 +11,7 @@ import { Segmented } from '@/components/Segmented';
 import { Shelf } from '@/components/Shelf';
 import { Text } from '@/components/Text';
 import { ThemePreview } from '@/components/ThemePreview';
+import { useInterests } from '@/hooks/useInterests';
 import { usePlace } from '@/hooks/usePlace';
 import { success, tick } from '@/lib/haptics';
 import { radius, space, type Theme, themed } from '@/theme';
@@ -53,7 +54,7 @@ export default function AppearanceScreen() {
   // La que se está probando, antes de ponérsela
   const [tried, setTried] = useState<Theme>();
   const place = usePlace();
-  const { data: deals } = useQuery(dealsQuery(place));
+  const { data: deals } = useQuery(dealsQuery(place, useInterests()));
 
   const themes = side === 'dark' ? DARK_THEMES : LIGHT_THEMES;
   const current = THEMES[chosen[side]];

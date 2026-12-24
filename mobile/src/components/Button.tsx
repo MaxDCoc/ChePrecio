@@ -7,12 +7,14 @@ import { Text } from './Text';
 interface Props extends Omit<PressableProps, 'children' | 'style'> {
   label: string;
   icon?: IconName;
-  kind?: 'primary' | 'quiet';
+  kind?: 'primary' | 'quiet' | 'danger';
 }
+
+const COLORS = { primary: 'onSun', quiet: 'ink', danger: 'card' } as const;
 
 export function Button({ label, icon, kind = 'primary', ...props }: Props) {
   const styles = useStyles();
-  const color = kind === 'primary' ? 'onSun' : 'ink';
+  const color = COLORS[kind];
   return (
     <Press
       style={[styles.button, styles[kind], props.disabled && styles.disabled]}
@@ -40,6 +42,7 @@ const useStyles = themed((colors) => ({
     gap: space.s,
   },
   primary: { backgroundColor: colors.sun },
+  danger: { backgroundColor: colors.bad },
   quiet: {
     backgroundColor: colors.card,
     borderWidth: 1.5,

@@ -1,0 +1,4 @@
+/* Edge agrega su propio botón para ver la contraseña: la app ya tiene el suyo */
+input::-ms-reveal {
+  display: none;
+}

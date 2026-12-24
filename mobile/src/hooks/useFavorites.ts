@@ -4,22 +4,24 @@ import { createStored } from './useStored';
 export interface Favorite extends ProductResult {
   // "cents" es lo que salía al guardarlo: contra eso se ve si bajó
   savedAt: string;
+  // El precio al que quiere que le avisen. Vacío: apenas baje.
+  targetCents?: number | null;
 }
 
 // Lo máximo que el servidor contesta de una vez
 const MAX = 60;
-const stored = createStored<Favorite[]>('favorites', []);
+export const favoritesStore = createStored<Favorite[]>('favorites', []);
 
-export const useFavorites = stored.useStored;
+export const useFavorites = favoritesStore.useStored;
 export const useIsFavorite = (id: string) =>
-  stored.useStored().some((favorite) => favorite.id === id);
+  favoritesStore.useStored().some((favorite) => favorite.id === id);
 
 // Devuelve si quedó guardado
 export function toggleFavorite(product: ProductResult): boolean {
-  const favorites = stored.get();
+  const favorites = favoritesStore.get();
   const others = favorites.filter((favorite) => favorite.id !== product.id);
   const isNew = others.length === favorites.length;
-  stored.set(
+  favoritesStore.set(
     isNew
       ? [{ ...product, savedAt: new Date().toISOString() }, ...others].slice(
           0,

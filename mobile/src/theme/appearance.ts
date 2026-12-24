@@ -11,16 +11,16 @@ export interface Appearance {
   dark: DarkKey;
 }
 
-const stored = createStored<Appearance>('appearance', {
+export const appearanceStore = createStored<Appearance>('appearance', {
   mode: 'auto',
   light: 'claro',
   dark: 'oscuro',
 });
 
-export const appearanceReady = stored.ready;
-export const useAppearance = stored.useStored;
+export const appearanceReady = appearanceStore.ready;
+export const useAppearance = appearanceStore.useStored;
 export const setAppearance = (change: Partial<Appearance>) =>
-  stored.set({ ...stored.get(), ...change });
+  appearanceStore.set({ ...appearanceStore.get(), ...change });
 
 export function useIsDark(mode: Mode): boolean {
   const system = useColorScheme();

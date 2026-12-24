@@ -12,6 +12,7 @@ import type {
   CategoryResult,
   Comparison,
   Deal,
+  Department,
   IssuerPromotions,
   PaymentOptions,
   ProductDetail,
@@ -127,12 +128,18 @@ export const searchOptionsQuery = (filters: Filters) => {
 };
 
 // Lo más rebajado, cerca y online. Con "chainIds", solo en esos locales.
-export const dealsQuery = (place: Place, chainIds?: number[]) => {
+// Los rubros elegidos van primero.
+export const dealsQuery = (
+  place: Place,
+  interests: Department[],
+  chainIds?: number[],
+) => {
   const chains = chainIds?.join(',');
+  const departments = [...interests].sort().join(',') || undefined;
   return queryOptions({
-    queryKey: ['deals', near(place), chains],
+    queryKey: ['deals', near(place), chains, departments],
     queryFn: ({ signal }) =>
-      get<Deal[]>('/deals', { ...near(place), chains }, signal),
+      get<Deal[]>('/deals', { ...near(place), chains, departments }, signal),
     placeholderData: keepPreviousData,
   });
 };

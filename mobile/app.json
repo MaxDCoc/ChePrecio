@@ -54,7 +54,9 @@
         {
           "locationWhenInUsePermission": "ChePrecio usa tu ubicación para mostrarte las sucursales cercanas."
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-background-task"
     ],
     "scheme": "cheprecio"
   }
