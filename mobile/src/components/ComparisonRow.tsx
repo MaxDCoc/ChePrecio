@@ -1,8 +1,16 @@
 import { router } from 'expo-router';
 import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { formatMoney, formatNumber, tidy } from '@/lib/format';
-import { colors, space } from '@/theme';
+import { StyleSheet, View } from 'react-native';
+import type { Comparison } from '@/api/types';
+import {
+  formatContent,
+  formatMoney,
+  formatNumber,
+  formatYears,
+  tidy,
+} from '@/lib/format';
+import { fonts, space, themed } from '@/theme';
+import { Press } from './Press';
 import { ProductImage } from './ProductImage';
 import { Text } from './Text';
 
@@ -16,51 +24,83 @@ export interface ComparedItem {
   detail: string;
 }
 
+const UNITS = { kg: 'g', l: 'ml', unit: 'unit', m: 'm' } as const;
+
+// Las dos comparaciones se muestran igual: un costo, y de dónde sale
+export function toItems(data: Comparison): ComparedItem[] {
+  if (data.kind === 'consumable') {
+    return data.items.map((item) => ({
+      ...item,
+      cost: item.centsPerUnit,
+      detail:
+        `${data.unit ? formatContent(item.contentAmount, UNITS[data.unit]) : ''} a ${formatMoney(item.cents)} en ${item.chain}`.trim(),
+    }));
+  }
+  return data.items.map((item) => ({
+    ...item,
+    cost: item.centsPerYear,
+    detail:
+      item.years === null
+        ? `Sale ${formatMoney(item.cents)}. No sabemos cuánto dura`
+        : `Sale ${formatMoney(item.cents)} y dura ${
+            item.isBrandData
+              ? formatYears(item.years)
+              : `unos ${formatYears(item.years)}`
+          }`,
+  }));
+}
+
 interface Props {
   item: ComparedItem;
   // El costo más alto de la lista: su barra ocupa todo el ancho
   maxCost: number;
+  // "por kilo", "por año"
+  per: string;
   isCurrent: boolean;
 }
 
 export const ComparisonRow = memo(function ComparisonRow({
   item,
   maxCost,
+  per,
   isCurrent,
 }: Props) {
+  const styles = useStyles();
   const { rank, cost } = item;
   const name = tidy(item.name);
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={`Puesto ${rank}, ${name}${
-        cost === null ? '' : `, ${formatMoney(cost)}`
+        cost === null ? '' : `, ${formatMoney(cost)} ${per}`
       }. ${item.detail}${isCurrent ? '. Es el que estás mirando' : ''}`}
       disabled={isCurrent}
-      style={({ pressed }) => [
-        styles.row,
-        isCurrent && styles.current,
-        pressed && styles.pressed,
-      ]}
+      depth={0.985}
+      style={[styles.row, isCurrent && styles.current]}
       onPress={() =>
         router.push({ pathname: '/producto/[id]', params: { id: item.id } })
       }
     >
-      <Text variant="price" style={styles.rank}>
+      <Text variant="price" color="soft" style={base.rank}>
         {formatNumber(rank)}
       </Text>
-      <ProductImage url={item.imageUrl} size={48} />
-      <View style={styles.text}>
+      <ProductImage url={item.imageUrl} size={54} />
+      <View style={base.text}>
         {isCurrent && (
-          <Text variant="small" color="good" style={styles.mark}>
+          <Text variant="small" color="ink" style={base.mark}>
             El que estás mirando
           </Text>
         )}
-        <View style={styles.line}>
-          <Text variant="strong" numberOfLines={2} style={styles.name}>
+        <View style={base.line}>
+          <Text variant="body" numberOfLines={2} style={base.name}>
             {name}
           </Text>
-          <Text variant="price">{cost === null ? '–' : formatMoney(cost)}</Text>
+          <View style={base.cost}>
+            <Text variant="price">
+              {cost === null ? '–' : formatMoney(Math.round(cost))}
+            </Text>
+            {cost !== null && <Text variant="small">{per}</Text>}
+          </View>
         </View>
         {cost !== null && (
           <View style={styles.track}>
@@ -75,29 +115,32 @@ export const ComparisonRow = memo(function ComparisonRow({
         )}
         <Text variant="small">{item.detail}</Text>
       </View>
-    </Pressable>
+    </Press>
   );
 });
 
-const styles = StyleSheet.create({
+const base = StyleSheet.create({
+  rank: { minWidth: 22, textAlign: 'center' },
+  text: { flex: 1, gap: space.xs },
+  mark: { fontFamily: fonts.textBold },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s },
+  name: { flex: 1, fontSize: 15.5, lineHeight: 20 },
+  cost: { alignItems: 'flex-end' },
+});
+
+const useStyles = themed((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
-    paddingHorizontal: space.l,
+    paddingHorizontal: space.m,
     paddingVertical: space.m,
-    backgroundColor: colors.paper,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
+    backgroundColor: colors.card,
   },
-  current: { backgroundColor: colors.tagSoft },
-  pressed: { backgroundColor: colors.shelf },
-  rank: { minWidth: 26, textAlign: 'right', color: colors.inkSoft },
-  text: { flex: 1, gap: space.xs },
-  mark: { fontFamily: 'Asap_700Bold' },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s },
-  name: { flex: 1 },
-  track: { height: 6, borderRadius: 3, backgroundColor: colors.shelf },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.inkSoft },
+  current: { backgroundColor: colors.fairSoft },
+  track: { height: 7, borderRadius: 4, backgroundColor: colors.line },
+  bar: { height: 7, borderRadius: 4, backgroundColor: colors.soft },
   best: { backgroundColor: colors.good },
-});
+}));

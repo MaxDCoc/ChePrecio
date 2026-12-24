@@ -1,64 +1,57 @@
-import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, {
-  ReduceMotion,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
-import { colors, space } from '@/theme';
+import { type DimensionValue, StyleSheet, View } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { radius, space, useColors } from '@/theme';
 
 // Mientras carga, la forma de lo que viene: la pantalla no salta al llegar
-export function SkeletonRows({ count = 6 }: { count?: number }) {
-  const pulse = useSharedValue(1);
-  useEffect(() => {
-    pulse.value = withRepeat(
-      withTiming(0.45, { duration: 700 }),
-      -1,
-      true,
-      undefined,
-      ReduceMotion.System,
-    );
-    return () => {
-      pulse.value = 1;
-    };
-  }, [pulse]);
-  const animated = useAnimatedStyle(() => ({ opacity: pulse.value }));
-
+export function Bone({
+  width = '100%',
+  height,
+  round = radius.s,
+}: {
+  width?: DimensionValue;
+  height: number;
+  round?: number;
+}) {
+  const colors = useColors();
+  const isCalm = useReducedMotion();
   return (
     <Animated.View
-      style={animated}
+      aria-hidden
+      style={[
+        { width, height, borderRadius: round, backgroundColor: colors.line },
+        !isCalm && {
+          animationName: { from: { opacity: 1 }, to: { opacity: 0.45 } },
+          animationDuration: 700,
+          animationIterationCount: 'infinite',
+          animationDirection: 'alternate',
+        },
+      ]}
+    />
+  );
+}
+
+export function SkeletonRows({ count = 6 }: { count?: number }) {
+  return (
+    <View
+      style={styles.rows}
       accessibilityLabel="Cargando"
       accessibilityRole="progressbar"
     >
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={styles.row}>
-          <View style={styles.image} />
+          <Bone width={60} height={60} />
           <View style={styles.lines}>
-            <View style={[styles.line, { width: i % 2 ? '85%' : '70%' }]} />
-            <View style={[styles.line, { width: '40%' }]} />
+            <Bone width={i % 2 ? '85%' : '70%'} height={14} />
+            <Bone width="40%" height={14} />
           </View>
         </View>
       ))}
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingHorizontal: space.l,
-    paddingVertical: space.m,
-  },
-  image: {
-    width: 56,
-    height: 56,
-    borderRadius: 6,
-    backgroundColor: colors.line,
-  },
+  rows: { padding: space.l, gap: space.l },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   lines: { flex: 1, gap: space.s },
-  line: { height: 14, borderRadius: 4, backgroundColor: colors.line },
 });

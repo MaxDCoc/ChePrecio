@@ -6,11 +6,16 @@ import {
 import type { Place } from '@/lib/place';
 import { ApiError, get } from './client';
 import type {
+  BasketShop,
   CategoryResult,
   Comparison,
+  Deal,
+  IssuerPromotions,
+  PaymentOptions,
   ProductDetail,
   ProductOffers,
   ProductResult,
+  ShopBrand,
 } from './types';
 
 const MINUTE = 60_000;
@@ -86,6 +91,58 @@ export const comparisonQuery = (
         { ...near(place), productId, size },
         signal,
       ),
+    placeholderData: keepPreviousData,
+  });
+
+// Lo más rebajado, cerca y online. Con "chainIds", solo en esos locales.
+export const dealsQuery = (place: Place, chainIds?: number[]) => {
+  const chains = chainIds?.join(',');
+  return queryOptions({
+    queryKey: ['deals', near(place), chains],
+    queryFn: ({ signal }) =>
+      get<Deal[]>('/deals', { ...near(place), chains }, signal),
+    placeholderData: keepPreviousData,
+  });
+};
+
+export const shopsQuery = (place: Place) =>
+  queryOptions({
+    queryKey: ['shops', near(place)],
+    queryFn: ({ signal }) => get<ShopBrand[]>('/shops', near(place), signal),
+    placeholderData: keepPreviousData,
+  });
+
+export const promotionsQuery = () =>
+  queryOptions({
+    queryKey: ['promotions'],
+    queryFn: ({ signal }) =>
+      get<IssuerPromotions[]>('/promotions/today', {}, signal),
+  });
+
+export const paymentOptionsQuery = () =>
+  queryOptions({
+    queryKey: ['payment-options'],
+    queryFn: ({ signal }) =>
+      get<PaymentOptions>('/payment-options', {}, signal),
+  });
+
+// Lo que sale la lista entera en cada lugar. "items" es "12:2,34:1".
+export const basketQuery = (items: string, place: Place) =>
+  queryOptions({
+    queryKey: ['basket', items, near(place)],
+    queryFn: ({ signal }) =>
+      get<BasketShop[]>('/basket', { items, ...near(place) }, signal),
+    enabled: items !== '',
+    placeholderData: keepPreviousData,
+  });
+
+// El precio de hoy de varios productos a la vez
+export const listQuery = (ids: string[]) =>
+  queryOptions({
+    queryKey: ['list', ids],
+    queryFn: ({ signal }) =>
+      get<ProductResult[]>('/products/list', { ids: ids.join(',') }, signal),
+    enabled: ids.length > 0,
     placeholderData: keepPreviousData,
   });
 

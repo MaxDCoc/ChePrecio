@@ -1,6 +1,8 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { tick } from '@/lib/haptics';
-import { colors, space, TOUCH } from '@/theme';
+import { space, themed, TOUCH, useIsWide } from '@/theme';
+import { Press } from './Press';
 import { Text } from './Text';
 
 interface Props<T> {
@@ -8,6 +10,8 @@ interface Props<T> {
   options: { id: T; label: string }[];
   selected: T;
   onSelect: (id: T) => void;
+  // El espacio a los costados de la fila
+  inset?: number;
 }
 
 // Opciones de las que se elige una
@@ -16,60 +20,86 @@ export function Chips<T extends string | number>({
   options,
   selected,
   onSelect,
+  inset = space.l,
 }: Props<T>) {
+  const styles = useStyles();
+  const isWide = useIsWide();
+  const row = useRef<ScrollView>(null);
+  // Si la elegida no entra en la pantalla, al abrir se la trae a la vista
+  const hasShown = useRef(false);
+  const chips = options.map((option) => {
+    const isSelected = option.id === selected;
+    return (
+      <Press
+        key={option.id}
+        accessibilityRole="radio"
+        aria-checked={isSelected}
+        // El dibujo es más bajo que la zona que se puede tocar
+        style={base.touch}
+        onLayout={({ nativeEvent: { layout } }) => {
+          if (!isSelected || hasShown.current) return;
+          hasShown.current = true;
+          row.current?.scrollTo({ x: layout.x - inset * 3, animated: false });
+        }}
+        onPress={() => {
+          if (isSelected) return;
+          tick();
+          onSelect(option.id);
+        }}
+      >
+        <View style={[styles.chip, isSelected && styles.selected]}>
+          <Text variant="small" color={isSelected ? 'bg' : 'ink'}>
+            {option.label}
+          </Text>
+        </View>
+      </Press>
+    );
+  });
+  const group = {
+    accessibilityRole: 'radiogroup',
+    accessibilityLabel: label,
+  } as const;
+
+  if (isWide) {
+    return (
+      <View
+        {...group}
+        style={[base.chips, base.wrap, { paddingHorizontal: inset }]}
+      >
+        {chips}
+      </View>
+    );
+  }
   return (
     <ScrollView
+      ref={row}
       horizontal
       showsHorizontalScrollIndicator={false}
-      accessibilityRole="radiogroup"
-      accessibilityLabel={label}
-      style={styles.scroll}
-      contentContainerStyle={styles.chips}
+      style={base.scroll}
+      contentContainerStyle={[base.chips, { paddingHorizontal: inset }]}
+      {...group}
     >
-      {options.map((option) => {
-        const isSelected = option.id === selected;
-        return (
-          <Pressable
-            key={option.id}
-            accessibilityRole="radio"
-            aria-checked={isSelected}
-            // El dibujo es más bajo que la zona que se puede tocar
-            style={styles.touch}
-            onPress={() => {
-              if (isSelected) return;
-              tick();
-              onSelect(option.id);
-            }}
-          >
-            <View style={[styles.chip, isSelected && styles.selected]}>
-              <Text
-                variant="small"
-                color={isSelected ? 'paper' : 'ink'}
-                style={styles.label}
-              >
-                {option.label}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
+      {chips}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const base = StyleSheet.create({
   scroll: { flexGrow: 0 },
-  chips: { paddingHorizontal: space.l, gap: space.s },
+  chips: { flexDirection: 'row', gap: space.s },
+  wrap: { flexWrap: 'wrap' },
   touch: { minHeight: TOUCH, justifyContent: 'center' },
+});
+
+const useStyles = themed((colors) => ({
   chip: {
-    minHeight: 36,
-    paddingHorizontal: space.m,
-    borderRadius: 18,
+    minHeight: 38,
+    paddingHorizontal: space.m + 2,
+    borderRadius: 19,
     justifyContent: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.line,
-    backgroundColor: colors.paper,
+    backgroundColor: colors.card,
   },
   selected: { backgroundColor: colors.ink, borderColor: colors.ink },
-  label: { fontFamily: 'Asap_500Medium' },
-});
+}));

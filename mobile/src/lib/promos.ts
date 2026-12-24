@@ -1,4 +1,9 @@
-import type { Offer, Promotion } from '@/api/types';
+import type {
+  IssuerPromotions,
+  Offer,
+  Promotion,
+  ShopBrand,
+} from '@/api/types';
 import { formatMoney, plural } from './format';
 
 const PERIODS = {
@@ -25,6 +30,10 @@ export function promoIssuers(promo: Promotion): string {
     : `${first} y ${second}`;
 }
 
+// "Solo jubilados", "Solo si cobrás el sueldo ahí"
+export const promoAudience = (promo: Promotion): string | null =>
+  promo.audience && `Solo ${promo.audience}`;
+
 export function promoLimits(promo: Promotion): string | null {
   const limits = [
     promo.capCents &&
@@ -38,13 +47,68 @@ export function promoLimits(promo: Promotion): string | null {
   return text[0].toUpperCase() + text.slice(1);
 }
 
+export interface MyPrice {
+  cents: number;
+  // Con qué se llega a ese precio: "Banco Galicia", "Mi Carrefour"
+  issuer: string;
+}
+
+// Lo que termina pagando esta persona con lo que tiene: su club, su tarjeta o
+// su billetera. Vacío si no le baja el precio.
+export function priceForMe(
+  offer: Offer,
+  promos: Promotion[],
+  mine: ReadonlySet<string>,
+): MyPrice | null {
+  let best: MyPrice | null = null;
+  const consider = (cents: number, issuer: string) => {
+    if (cents < (best?.cents ?? offer.cents)) best = { cents, issuer };
+  };
+  if (offer.club && offer.offerCents && mine.has(offer.club)) {
+    consider(offer.offerCents, offer.club);
+  }
+  for (const promo of promos) {
+    if (!promo.percentOff || !isValidFor(promo, offer)) continue;
+    // No sabemos si cumple: mejor no prometerle un precio que no le van a hacer
+    if (promo.audience) continue;
+    // Con una compra más chica, el descuento no corre
+    if (promo.minCents && promo.minCents > offer.cents) continue;
+    const issuer = promo.issuers.find((name) => mine.has(name));
+    if (!issuer) continue;
+    const discount = Math.min(
+      (offer.cents * promo.percentOff) / 100,
+      promo.capCents ?? Infinity,
+    );
+    consider(Math.round(offer.cents - discount), issuer);
+  }
+  return best;
+}
+
+// De todos los precios, el que termina más bajo con lo que tiene la persona
+export function bestForMe(
+  offers: Offer[],
+  promos: Promotion[],
+  mine: ReadonlySet<string>,
+): (MyPrice & { offer: Offer }) | null {
+  let best: (MyPrice & { offer: Offer }) | null = null;
+  for (const offer of offers) {
+    const price = priceForMe(offer, promos, mine);
+    if (price && (!best || price.cents < best.cents)) {
+      best = { ...price, offer };
+    }
+  }
+  // Solo si le gana al precio más bajo sin tarjeta
+  return best && best.cents < offers[0].cents ? best : null;
+}
+
 const isValidFor = (promo: Promotion, offer: Offer) =>
   promo.chainIds.includes(offer.chainId) &&
   (promo.channel === 'both' || (promo.channel === 'online') === offer.isOnline);
 
-// La mejor de hoy para ese precio. Ya vienen ordenadas de mayor a menor.
+// La mejor de hoy para ese precio, de las que son para todos. Ya vienen
+// ordenadas de mayor a menor.
 export const bestPromo = (promos: Promotion[], offer: Offer) =>
-  promos.find((promo) => isValidFor(promo, offer));
+  promos.find((promo) => !promo.audience && isValidFor(promo, offer));
 
 // Las que sirven en alguno de los precios que se están mostrando. La misma promo
 // en varias cadenas viene repetida: acá queda una sola, con todas.
@@ -58,6 +122,7 @@ export function usefulPromos(
     const key = [
       promoBenefit(promo),
       promoLimits(promo),
+      promo.audience,
       ...promo.issuers,
     ].join('|');
     const same = merged.get(key);
@@ -104,3 +169,28 @@ function findDeal(text: string): string | null {
   }
   return null;
 }
+
+// Las promos que valen en los locales de la zona. La de un súper que está a
+// 400 km no sirve.
+export function promosInZone(
+  issuers: IssuerPromotions[],
+  shops: ShopBrand[],
+): IssuerPromotions[] {
+  const names = new Set(shops.map((shop) => shop.name));
+  return issuers.flatMap((one) => {
+    const promotions = one.promotions.flatMap((promo) => {
+      const here = promo.shops.filter((name) => names.has(name));
+      return here.length > 0 ? [{ ...promo, shops: here }] : [];
+    });
+    return promotions.length > 0 ? [{ ...one, promotions }] : [];
+  });
+}
+
+// Primero lo que tiene la persona; adentro de cada grupo, sigue el orden
+export const sortByMine = (
+  issuers: IssuerPromotions[],
+  mine: ReadonlySet<string>,
+) =>
+  [...issuers].sort(
+    (a, b) => Number(mine.has(b.issuer)) - Number(mine.has(a.issuer)),
+  );

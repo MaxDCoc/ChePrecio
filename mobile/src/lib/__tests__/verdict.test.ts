@@ -1,0 +1,263 @@
+import type { ComparedConsumable, ComparedDurable } from '@/api/types';
+import { judge } from '../verdict';
+
+const yerba = {
+  id: '1',
+  usualCents: 430_000,
+  category: {
+    id: 7,
+    name: 'Yerba',
+    kind: 'consumable' as const,
+    isEstimated: false,
+  },
+};
+
+const consumable = (
+  id: string,
+  cents: number,
+  contentAmount: number,
+): ComparedConsumable => ({
+  id,
+  name: `YERBA ${id}`,
+  brand: null,
+  imageUrl: null,
+  cents,
+  categoryIsEstimated: false,
+  rank: 1,
+  contentAmount,
+  centsPerUnit: (cents * 1000) / contentAmount,
+  chain: 'Día',
+});
+
+const yerbas = (typicalCents: number, ...items: ComparedConsumable[]) => ({
+  kind: 'consumable' as const,
+  category: { id: 7, name: 'Yerba' },
+  total: items.length,
+  typicalCents,
+  unit: 'kg' as const,
+  items,
+});
+
+const durable = (
+  id: string,
+  cents: number,
+  years: number | null,
+  isBrandData = true,
+): ComparedDurable => ({
+  id,
+  name: `Heladera ${id}`,
+  brand: null,
+  imageUrl: null,
+  cents,
+  categoryIsEstimated: false,
+  rank: 1,
+  years,
+  isBrandData,
+  sources: null,
+  centsPerYear: years && cents / years,
+  durabilityScore: null,
+});
+
+const fridges = (typicalCents: number, ...items: ComparedDurable[]) => ({
+  kind: 'durable' as const,
+  category: { id: 9, name: 'Heladeras' },
+  total: items.length,
+  typicalCents,
+  sizes: [],
+  size: null,
+  items,
+  repairs: [],
+});
+
+const fridge = {
+  id: '1',
+  usualCents: 50_000_000,
+  category: {
+    id: 9,
+    name: 'Heladeras',
+    kind: 'durable' as const,
+    isEstimated: false,
+  },
+};
+
+describe('judge', () => {
+  it('conviene si sale menos por kilo que lo normal', () => {
+    const verdict = judge(
+      yerba,
+      400_000,
+      yerbas(1_000_000, consumable('1', 400_000, 500)),
+    );
+    expect(verdict).toMatchObject({
+      level: 'good',
+      title: 'Te conviene',
+      equation: {
+        price: '$\u00a04.000',
+        divider: { label: 'Trae', value: '500 g' },
+        result: '$\u00a08.000',
+        per: 'por kilo',
+      },
+      typical: '$\u00a010.000 por kilo',
+      alternative: null,
+    });
+    expect(verdict?.reasons[0].text).toBe(
+      'Cuesta 20% menos por kilo que los parecidos',
+    );
+  });
+
+  it('hace la cuenta con el precio que se va a pagar', () => {
+    // Lo más barato del país son $4.000, pero cerca está a $6.000
+    const verdict = judge(
+      yerba,
+      600_000,
+      yerbas(1_000_000, consumable('1', 400_000, 500)),
+    );
+    expect(verdict?.equation?.result).toBe('$\u00a012.000');
+    expect(verdict?.level).toBe('bad');
+  });
+
+  it('muestra una opción mejor solo si la diferencia vale la pena', () => {
+    const with2nd = (cents: number) =>
+      judge(
+        yerba,
+        400_000,
+        yerbas(
+          800_000,
+          consumable('2', cents, 1000),
+          consumable('1', 400_000, 500),
+        ),
+      );
+    expect(with2nd(600_000)?.alternative).toMatchObject({
+      id: '2',
+      title: 'Te conviene más este: 25% menos por kilo',
+    });
+    expect(with2nd(780_000)?.alternative).toBeNull();
+  });
+
+  it('junta el precio y la duración en una sola cuenta', () => {
+    const verdict = judge(
+      fridge,
+      48_000_000,
+      fridges(6_000_000, durable('1', 48_000_000, 12)),
+    );
+    expect(verdict).toMatchObject({
+      level: 'good',
+      equation: {
+        price: '$\u00a0480.000',
+        divider: { label: 'Dura', value: '12 años' },
+        result: '$\u00a040.000',
+        per: 'por año',
+      },
+    });
+  });
+
+  it('dice cuánto más sale, aunque siga estando bien', () => {
+    const at = (years: number) =>
+      judge(
+        fridge,
+        50_000_000,
+        fridges(5_000_000, durable('1', 50_000_000, years)),
+      );
+    // $ 60.000 por año contra $ 50.000
+    expect(at(8.3)).toMatchObject({
+      title: 'Está bien',
+      summary: 'Sale algo más que lo normal por lo que dura.',
+      reasons: [
+        { text: 'Cuesta 20% más por año que los parecidos' },
+        { text: 'Está al precio que se cobra en casi todos lados' },
+      ],
+    });
+    expect(at(9.8)?.reasons[0].text).toBe(
+      'Cuesta por año casi lo mismo que los parecidos',
+    );
+  });
+
+  it('solo recomienda algo de un nivel parecido', () => {
+    const other = (cents: number, years: number, isBrandData: boolean) =>
+      judge(
+        fridge,
+        60_000_000,
+        fridges(
+          6_000_000,
+          durable('2', 14_000_000, 10),
+          durable('3', cents, years, isBrandData),
+          durable('1', 60_000_000, 10, isBrandData),
+        ),
+      )?.alternative;
+    // La 2 sale la cuarta parte: es otra clase de heladera
+    expect(other(40_000_000, 10, true)).toMatchObject({
+      id: '3',
+      title: 'Te conviene más este: 33% menos por año',
+    });
+    // Sin datos de las marcas, lo único que se sabe es que sale menos
+    expect(other(40_000_000, 10, false)?.title).toBe(
+      'Hay uno parecido por 33% menos',
+    );
+    expect(other(58_000_000, 10, true)).toBeNull();
+  });
+
+  it('avisa si está barato pero dura poco', () => {
+    const verdict = judge(
+      fridge,
+      40_000_000,
+      fridges(5_000_000, durable('1', 40_000_000, 4, false)),
+    );
+    expect(verdict).toMatchObject({
+      level: 'bad',
+      title: 'Hay mejores opciones',
+      summary: 'Está a buen precio, pero por lo que dura terminás pagando más.',
+    });
+    expect(verdict?.reasons.map((reason) => reason.level)).toEqual([
+      'bad',
+      'good',
+      'info',
+    ]);
+  });
+
+  it('una buena opción cobrada de más no es una buena compra', () => {
+    const verdict = judge(
+      fridge,
+      60_000_000,
+      fridges(6_000_000, durable('1', 48_000_000, 12)),
+    );
+    expect(verdict).toMatchObject({
+      level: 'fair',
+      title: 'Buena opción, mal precio',
+    });
+  });
+
+  it('si no sabe cuánto dura, responde solo por el precio', () => {
+    const verdict = judge(
+      fridge,
+      50_000_000,
+      fridges(30_000_000, durable('1', 50_000_000, null)),
+    );
+    expect(verdict).toMatchObject({
+      level: 'fair',
+      title: 'Precio normal',
+      equation: null,
+      position: 0.5,
+    });
+    expect(verdict?.reasons.at(-1)?.text).toMatch(/no sabemos cuánto dura/);
+  });
+
+  it('sin categoría, compara con el precio de siempre', () => {
+    const medicine = { ...yerba, category: null };
+    expect(judge(medicine, 300_000)?.title).toBe('Buen precio');
+    expect(judge(medicine, 430_000)?.title).toBe('Precio normal');
+    expect(judge(medicine, 600_000)?.title).toBe('Está caro');
+  });
+
+  it('sin datos no opina', () => {
+    expect(
+      judge({ id: '1', usualCents: null, category: null }, 100_000),
+    ).toBeNull();
+  });
+
+  it('el dibujo nunca se sale de los bordes', () => {
+    const at = (cents: number) =>
+      judge({ ...yerba, category: null }, cents)?.position;
+    expect(at(100_000)).toBe(0);
+    expect(at(430_000)).toBe(0.5);
+    expect(at(4_300_000)).toBe(1);
+  });
+});

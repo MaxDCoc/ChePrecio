@@ -1,76 +1,66 @@
-import { router } from 'expo-router';
-import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import {
-  offersQuery,
-  productQuery,
-  queryClient,
-  rememberPreview,
-} from '@/api/queries';
+import { memo, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { ProductResult } from '@/api/types';
-import { usePlace } from '@/hooks/usePlace';
 import { formatMoney, plural, tidy } from '@/lib/format';
-import { colors, space } from '@/theme';
+import { radius, space, themed } from '@/theme';
+import { Press } from './Press';
 import { ProductImage } from './ProductImage';
 import { Text } from './Text';
+import { useOpenProduct } from './Tiles';
 
-export const ProductRow = memo(function ProductRow({
-  product,
-}: {
+interface Props {
   product: ProductResult;
-}) {
-  const place = usePlace();
+  // Lo que va debajo del nombre, en vez de en cuántos lugares está
+  detail?: ReactNode;
+}
+
+export const ProductRow = memo(function ProductRow({ product, detail }: Props) {
+  const styles = useStyles();
+  const open = useOpenProduct(product);
   const name = tidy(product.name);
-
-  // Empieza a pedirlo al apoyar el dedo: cuando la pantalla abre, ya casi está
-  const prefetch = () => {
-    void queryClient.prefetchQuery(productQuery(product.id));
-    void queryClient.prefetchQuery(offersQuery(product.id, place));
-  };
-
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={`${name}, desde ${formatMoney(product.cents)}`}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      onPressIn={prefetch}
-      onPress={() => {
-        rememberPreview(product);
-        router.push({
-          pathname: '/producto/[id]',
-          params: { id: product.id },
-        });
-      }}
+      depth={0.985}
+      style={styles.row}
+      {...open}
     >
-      <ProductImage url={product.imageUrl} />
-      <View style={styles.text}>
-        <Text variant="strong" numberOfLines={2}>
+      <ProductImage url={product.imageUrl} size={64} />
+      <View style={base.text}>
+        <Text variant="body" numberOfLines={3} style={base.name}>
           {name}
         </Text>
-        <Text variant="small">
-          En {plural(product.places, 'lugar', 'lugares')} del país
-        </Text>
+        {detail ?? (
+          <Text variant="small">
+            En {plural(product.places, 'lugar', 'lugares')}
+          </Text>
+        )}
       </View>
-      <View style={styles.price}>
+      <View style={base.price}>
         <Text variant="small">desde</Text>
         <Text variant="price">{formatMoney(product.cents)}</Text>
       </View>
-    </Pressable>
+    </Press>
   );
 });
 
-const styles = StyleSheet.create({
+const base = StyleSheet.create({
+  text: { flex: 1, gap: 2 },
+  name: { fontSize: 15.5, lineHeight: 20 },
+  price: { alignItems: 'flex-end' },
+});
+
+const useStyles = themed((colors, { isDark }) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m,
-    paddingHorizontal: space.l,
-    paddingVertical: space.m,
-    backgroundColor: colors.paper,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    padding: 10,
+    paddingRight: 14,
+    borderRadius: radius.l,
+    borderWidth: isDark ? 1.5 : 0,
+    borderColor: colors.cardLine,
+    backgroundColor: colors.card,
   },
-  pressed: { backgroundColor: colors.shelf },
-  text: { flex: 1, gap: 2 },
-  price: { alignItems: 'flex-end' },
-});
+}));

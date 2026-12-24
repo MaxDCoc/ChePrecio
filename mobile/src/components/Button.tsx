@@ -1,49 +1,49 @@
-import { Pressable, StyleSheet, type PressableProps } from 'react-native';
-import { colors, space, TOUCH } from '@/theme';
-import { Icon } from './Icon';
+import { type PressableProps, StyleSheet } from 'react-native';
+import { radius, space, themed, TOUCH } from '@/theme';
+import { Icon, type IconName } from './Icon';
+import { Press } from './Press';
 import { Text } from './Text';
 
 interface Props extends Omit<PressableProps, 'children' | 'style'> {
   label: string;
-  icon?: React.ComponentProps<typeof Icon>['name'];
+  icon?: IconName;
   kind?: 'primary' | 'quiet';
 }
 
 export function Button({ label, icon, kind = 'primary', ...props }: Props) {
-  const color = kind === 'primary' ? 'paper' : 'ink';
+  const styles = useStyles();
+  const color = kind === 'primary' ? 'onSun' : 'ink';
   return (
-    <Pressable
-      accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.button,
-        kind === 'primary' ? styles.primary : styles.quiet,
-        (pressed || props.disabled) && styles.dim,
-      ]}
+    <Press
+      style={[styles.button, styles[kind], props.disabled && styles.disabled]}
       {...props}
     >
-      {icon && <Icon name={icon} size={20} color={color} />}
-      <Text variant="strong" color={color}>
+      {icon && <Icon name={icon} size={21} color={color} />}
+      <Text variant="strong" color={color} style={base.label}>
         {label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
-const styles = StyleSheet.create({
+const base = StyleSheet.create({ label: { textAlign: 'center' } });
+
+const useStyles = themed((colors) => ({
   button: {
-    minHeight: TOUCH,
+    minHeight: TOUCH + 2,
     paddingHorizontal: space.l,
-    borderRadius: 8,
+    paddingVertical: space.s,
+    borderRadius: radius.m + 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.s,
   },
-  primary: { backgroundColor: colors.ink },
+  primary: { backgroundColor: colors.sun },
   quiet: {
-    backgroundColor: colors.paper,
-    borderWidth: 1,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
     borderColor: colors.line,
   },
-  dim: { opacity: 0.6 },
-});
+  disabled: { opacity: 0.5 },
+}));

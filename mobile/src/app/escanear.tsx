@@ -6,33 +6,28 @@ import {
   KeyboardAvoidingView,
   Linking,
   Platform,
-  Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '@/api/client';
 import { fetchByBarcode, productQuery, queryClient } from '@/api/queries';
 import { Button } from '@/components/Button';
-import { Icon } from '@/components/Icon';
-import { Rail } from '@/components/Rail';
+import { Card } from '@/components/Card';
+import { Field } from '@/components/Field';
+import { HeaderButton } from '@/components/HeaderButton';
+import { goBack, Page } from '@/components/Page';
 import { Text } from '@/components/Text';
 import { success } from '@/lib/haptics';
-import { colors, fonts, space, TOUCH } from '@/theme';
+import { radius, space, useColors } from '@/theme';
 
 // Los códigos de los productos. En la web la cámara solo lee QR, así que ahí
 // el número se escribe.
 const CODES = ['ean13', 'ean8', 'upc_a', 'upc_e'] as const;
-const CAN_SCAN = Platform.OS !== 'web';
+const MIN_DIGITS = 7;
 
-const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
-
-export default function ScanScreen() {
-  const { top } = useSafeAreaInsets();
-  const [permission, requestPermission] = useCameraPermissions();
-  const [torch, setTorch] = useState(false);
-  const [typed, setTyped] = useState('');
+function useBarcode() {
   const [isLoading, setIsLoading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // La cámara avisa muchas veces por segundo: solo vale el primer aviso
@@ -60,21 +55,101 @@ export default function ScanScreen() {
             : 'No pudimos buscarlo. Probá de nuevo.',
       );
       setIsLoading(false);
-      // "isBusy" sigue: si no, la cámara volvería a leer el mismo código
+      // Sigue ocupado: si no, la cámara volvería a leer el mismo código
     }
   };
-
   const retry = () => {
     isBusy.current = false;
     setProblem(null);
   };
+  return { isLoading, problem, find, retry };
+}
 
+type Barcode = ReturnType<typeof useBarcode>;
+
+export default function ScanScreen() {
+  const barcode = useBarcode();
+  return Platform.OS === 'web' ? (
+    <TypeCode barcode={barcode} />
+  ) : (
+    <Scanner barcode={barcode} />
+  );
+}
+
+function CodeField({
+  barcode: { find, retry, isLoading },
+  label,
+  autoFocus,
+}: {
+  barcode: Barcode;
+  label: string;
+  autoFocus?: boolean;
+}) {
+  const [code, setCode] = useState('');
+  const isShort = code.length < MIN_DIGITS;
   const submit = () => {
-    isBusy.current = false;
-    void find(typed);
+    if (isShort || isLoading) return;
+    retry();
+    void find(code);
   };
+  return (
+    <View style={styles.code}>
+      <Field
+        icon="barcode"
+        label={label}
+        value={code}
+        onChangeText={(text) => setCode(text.replace(/\D/g, ''))}
+        onClear={() => setCode('')}
+        onSubmitEditing={submit}
+        inputMode="numeric"
+        returnKeyType="search"
+        maxLength={14}
+        autoFocus={autoFocus}
+      />
+      {(autoFocus || !isShort) && (
+        <Button
+          icon="magnify"
+          label={isLoading ? 'Buscando…' : 'Buscar este código'}
+          disabled={isShort || isLoading}
+          onPress={submit}
+        />
+      )}
+    </View>
+  );
+}
 
-  const isCameraOn = CAN_SCAN && permission?.granted;
+function TypeCode({ barcode }: { barcode: Barcode }) {
+  return (
+    <Page isNarrow title="Código de barras">
+      <View style={styles.typed}>
+        <Text color="soft">
+          Escribí los números que están abajo de las barras. Desde el celular,
+          con la app, los lee la cámara.
+        </Text>
+        <CodeField barcode={barcode} label="El número del código" autoFocus />
+        {barcode.problem && (
+          <Card style={styles.problem}>
+            <Text accessibilityLiveRegion="polite">{barcode.problem}</Text>
+            <Button
+              kind="quiet"
+              label="Buscar por nombre"
+              onPress={() => router.navigate('/buscar')}
+            />
+          </Card>
+        )}
+      </View>
+    </Page>
+  );
+}
+
+function Scanner({ barcode }: { barcode: Barcode }) {
+  const { isLoading, problem, find, retry } = barcode;
+  const colors = useColors();
+  const isCalm = useReducedMotion();
+  const { top, bottom } = useSafeAreaInsets();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [torch, setTorch] = useState(false);
+  const isCameraOn = permission?.granted;
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       {isCameraOn && (
@@ -87,31 +162,48 @@ export default function ScanScreen() {
         />
       )}
       <View style={[styles.top, { paddingTop: top + space.s }]}>
-        <RoundButton icon="close" label="Cerrar" onPress={close} />
-        {isCameraOn && (
-          <RoundButton
-            icon={torch ? 'flashlight-off' : 'flashlight'}
-            label={torch ? 'Apagar la linterna' : 'Prender la linterna'}
-            onPress={() => setTorch(!torch)}
+        <View style={styles.round}>
+          <HeaderButton
+            icon="close"
+            label="Cerrar"
+            color="plate"
+            onPress={goBack}
           />
+        </View>
+        {isCameraOn && (
+          <View style={styles.round}>
+            <HeaderButton
+              icon={torch ? 'flashlight-off' : 'flashlight'}
+              label={torch ? 'Apagar la linterna' : 'Prender la linterna'}
+              color="plate"
+              onPress={() => setTorch(!torch)}
+            />
+          </View>
         )}
       </View>
 
       <View style={styles.middle}>
-        {isCameraOn && !problem && <View style={styles.frame} />}
+        {isCameraOn && !problem && (
+          <View style={[styles.frame, { borderColor: colors.sun }]}>
+            {!isCalm && (
+              <Animated.View
+                style={[styles.beam, { backgroundColor: colors.sun }, SWEEP]}
+              />
+            )}
+          </View>
+        )}
         <View style={styles.message} accessibilityLiveRegion="polite">
           {isLoading ? (
-            <ActivityIndicator color={colors.tag} size="large" />
+            <ActivityIndicator color={colors.sun} size="large" />
           ) : problem ? (
             <>
-              <Text variant="heading" color="paper" style={styles.center}>
+              <Text variant="heading" color="plate" style={styles.center}>
                 {problem}
               </Text>
               <View style={styles.actions}>
                 <Button
-                  kind="quiet"
                   label="Buscar por nombre"
-                  onPress={() => router.dismissTo('/')}
+                  onPress={() => router.replace('/buscar')}
                 />
                 {isCameraOn && (
                   <Button kind="quiet" label="Leer otro" onPress={retry} />
@@ -119,104 +211,71 @@ export default function ScanScreen() {
               </View>
             </>
           ) : isCameraOn ? (
-            <Text variant="heading" color="paper" style={styles.center}>
+            <Text variant="heading" color="plate" style={styles.center}>
               Apuntá al código de barras
             </Text>
-          ) : CAN_SCAN && permission ? (
-            <>
-              <Text variant="heading" color="paper" style={styles.center}>
-                Para leer códigos hace falta la cámara
-              </Text>
-              <Button
-                kind="quiet"
-                icon="camera"
-                label={
-                  permission.canAskAgain
-                    ? 'Permitir la cámara'
-                    : 'Abrir los ajustes'
-                }
-                onPress={() =>
-                  void (permission.canAskAgain
-                    ? requestPermission()
-                    : Linking.openSettings())
-                }
-              />
-            </>
           ) : (
-            !CAN_SCAN && (
-              <Text variant="heading" color="paper" style={styles.center}>
-                Escribí los números que están abajo de las barras
-              </Text>
+            permission && (
+              <>
+                <Text variant="heading" color="plate" style={styles.center}>
+                  Para leer códigos hace falta la cámara
+                </Text>
+                <Button
+                  icon="camera"
+                  label={
+                    permission.canAskAgain
+                      ? 'Permitir la cámara'
+                      : 'Abrir los ajustes'
+                  }
+                  onPress={() =>
+                    void (permission.canAskAgain
+                      ? requestPermission()
+                      : Linking.openSettings())
+                  }
+                />
+              </>
             )
           )}
         </View>
       </View>
-
-      <Rail>
-        <TextInput
-          value={typed}
-          onChangeText={(text) => setTyped(text.replace(/\D/g, ''))}
-          onSubmitEditing={() => typed.length >= 7 && submit()}
-          placeholder={
-            CAN_SCAN ? 'O escribí el número' : 'El número del código'
-          }
-          placeholderTextColor={colors.inkSoft}
-          accessibilityLabel="Número del código de barras"
-          inputMode="numeric"
-          returnKeyType="search"
-          maxLength={14}
-          maxFontSizeMultiplier={1.4}
-          autoFocus={!CAN_SCAN}
-          style={styles.input}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Buscar este código"
-          disabled={typed.length < 7 || isLoading}
-          style={[styles.go, typed.length < 7 && styles.disabled]}
-          onPress={submit}
-        >
-          <Icon name="magnify" size={26} />
-        </Pressable>
-      </Rail>
+      <View
+        style={{
+          padding: space.l,
+          paddingBottom: Math.max(bottom, space.l),
+          backgroundColor: colors.bg,
+        }}
+      >
+        <CodeField barcode={barcode} label="O escribí el número" />
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
-interface RoundButtonProps {
-  icon: React.ComponentProps<typeof Icon>['name'];
-  label: string;
-  onPress: () => void;
-}
+const FRAME_HEIGHT = 170;
+const SWEEP = {
+  animationName: {
+    from: { transform: [{ translateY: 12 }] },
+    to: { transform: [{ translateY: FRAME_HEIGHT - 24 }] },
+  },
+  animationDuration: 1400,
+  animationIterationCount: 'infinite',
+  animationDirection: 'alternate',
+  animationTimingFunction: 'ease-in-out',
+} as const;
 
-function RoundButton({ icon, label, onPress }: RoundButtonProps) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={styles.round}
-      onPress={onPress}
-    >
-      <Icon name={icon} color="paper" size={26} />
-    </Pressable>
-  );
-}
+const DARK = 'rgba(10, 17, 48, 0.75)';
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ink },
+  screen: { flex: 1, backgroundColor: '#0A1130' },
+  typed: { padding: space.l, paddingTop: space.s, gap: space.l },
+  code: { gap: space.m },
+  problem: { gap: space.m },
   top: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: space.l,
   },
-  round: {
-    width: TOUCH,
-    height: TOUCH,
-    borderRadius: TOUCH / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(35, 27, 82, 0.7)',
-  },
+  round: { borderRadius: radius.full, backgroundColor: DARK },
   middle: {
     flex: 1,
     alignItems: 'center',
@@ -228,17 +287,18 @@ const styles = StyleSheet.create({
   frame: {
     width: '100%',
     maxWidth: 320,
-    aspectRatio: 1.8,
+    height: FRAME_HEIGHT,
     borderWidth: 4,
-    borderColor: colors.tag,
-    borderRadius: 8,
+    borderRadius: radius.l,
+    overflow: 'hidden',
   },
+  beam: { height: 3, marginHorizontal: space.m, borderRadius: 2 },
   message: {
     alignItems: 'center',
     gap: space.l,
     padding: space.l,
-    borderRadius: 8,
-    backgroundColor: 'rgba(35, 27, 82, 0.8)',
+    borderRadius: radius.l,
+    backgroundColor: DARK,
   },
   center: { textAlign: 'center' },
   actions: {
@@ -247,24 +307,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.s,
   },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: TOUCH + 4,
-    paddingHorizontal: space.m,
-    borderRadius: 8,
-    fontFamily: fonts.text,
-    fontSize: 17,
-    color: colors.ink,
-    backgroundColor: colors.paper,
-    outlineStyle: 'none' as never,
-  },
-  go: {
-    width: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    backgroundColor: colors.tag,
-  },
-  disabled: { opacity: 0.45 },
 });

@@ -61,6 +61,13 @@ const calm = (text: string) =>
     })
     .join(' ');
 
+// Sin tildes ni mayúsculas, para comparar lo que se escribe
+export const fold = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
 const CABA = /^(caba|capital federal|ciudad aut[oó]noma( de)? buenos aires)$/i;
 
 // De una sucursal se muestra la dirección: el nombre que manda la cadena es

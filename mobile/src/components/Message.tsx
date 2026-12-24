@@ -2,11 +2,11 @@ import { StyleSheet, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { space } from '@/theme';
 import { Button } from './Button';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 interface Props {
-  icon: React.ComponentProps<typeof Icon>['name'];
+  icon: IconName;
   title: string;
   detail?: string;
   action?: { label: string; onPress: () => void };
@@ -16,12 +16,12 @@ interface Props {
 export function Message({ icon, title, detail, action }: Props) {
   return (
     <View style={styles.message} accessibilityLiveRegion="polite">
-      <Icon name={icon} size={36} color="inkSoft" />
+      <Icon name={icon} size={42} color="soft" />
       <Text variant="heading" style={styles.text}>
         {title}
       </Text>
       {detail && (
-        <Text variant="body" color="inkSoft" style={styles.text}>
+        <Text color="soft" style={styles.text}>
           {detail}
         </Text>
       )}
@@ -60,6 +60,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingVertical: space.xxl,
   },
-  text: { textAlign: 'center', maxWidth: 360 },
+  text: { textAlign: 'center', maxWidth: 380 },
   action: { marginTop: space.s },
 });
