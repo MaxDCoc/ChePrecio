@@ -10,6 +10,7 @@ import { goBack, Page } from '@/components/Page';
 import { Press } from '@/components/Press';
 import { Segmented } from '@/components/Segmented';
 import { Text } from '@/components/Text';
+import { useHasPhotos } from '@/hooks/usePhotoMatch';
 import { useSubmit } from '@/hooks/useSubmit';
 import { emailProblem, MIN_PASSWORD, passwordProblem } from '@/lib/account';
 import { success } from '@/lib/haptics';
@@ -17,9 +18,12 @@ import { space, TOUCH } from '@/theme';
 
 type Mode = 'registro' | 'ingreso';
 
+const PHOTOS: [IconName, string] = [
+  'camera-outline',
+  'Reconocé un producto sacándole una foto',
+];
 const REASONS: [IconName, string][] = [
   ['devices', 'Tus favoritos, tu lista y tus tarjetas, en todos tus equipos'],
-  ['camera-outline', 'Reconocé un producto sacándole una foto'],
   ['calendar-clock', 'Contá cuánto te duró algo y ayudá a los demás'],
 ];
 
@@ -34,6 +38,7 @@ export default function SignInScreen() {
   const { isBusy, error, setError, submit } = useSubmit();
   const passwordInput = useRef<TextInput>(null);
   const isNew = mode === 'registro';
+  const hasPhotos = useHasPhotos();
 
   const enter = () => {
     success();
@@ -90,12 +95,14 @@ export default function SignInScreen() {
         />
         {isNew && (
           <View style={styles.reasons}>
-            {REASONS.map(([icon, text]) => (
-              <View key={text} style={styles.reason}>
-                <Icon name={icon} size={24} />
-                <Text style={styles.text}>{text}</Text>
-              </View>
-            ))}
+            {(hasPhotos ? [...REASONS, PHOTOS] : REASONS).map(
+              ([icon, text]) => (
+                <View key={text} style={styles.reason}>
+                  <Icon name={icon} size={24} />
+                  <Text style={styles.text}>{text}</Text>
+                </View>
+              ),
+            )}
           </View>
         )}
         <FormField

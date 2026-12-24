@@ -52,6 +52,10 @@ import { findSizeRule } from './sizes';
 // Sin ubicación: valen todas las cadenas
 const ANYWHERE: PlaceDto = { km: 5 };
 
+// Desde cuántos alcanza para elegir en una foto, y cuántos se muestran
+const ENOUGH_CLOSEST = 3;
+const MAX_CLOSEST = 12;
+
 const UNIT_NAMES = { g: 'kg', ml: 'l', unit: 'unit', m: 'm' } as const;
 
 @Injectable()
@@ -70,6 +74,38 @@ export class CatalogService {
       this.db.query<ProductResult[]>(sql, params);
     const found = await run(queries.searchProducts(terms));
     return found.length > 0 ? found : run(queries.searchSimilar(terms));
+  }
+
+  // Los que más se acercan a lo que se vio en una foto. Las búsquedas van de la
+  // más precisa a la más amplia: se siguen probando hasta juntar algunos.
+  async findClosest(searches: string[]): Promise<ProductResult[]> {
+    const found = new Map<string, ProductResult>();
+    const run = async (
+      query: (terms: string[][]) => queries.Query,
+      text = '',
+    ) => {
+      const terms = toSearchTerms(text);
+      if (terms.length === 0) return;
+      const { sql, params } = query(terms);
+      const rows = await this.db.query<ProductResult[]>(sql, params);
+      for (const row of rows) {
+        if (!found.has(row.id)) found.set(row.id, row);
+      }
+    };
+    for (const text of searches) {
+      await run(queries.searchProducts, text);
+      if (found.size >= ENOUGH_CLOSEST) break;
+    }
+    if (found.size === 0) await run(queries.searchSimilar, searches[0]);
+    return [...found.values()].slice(0, MAX_CLOSEST);
+  }
+
+  // Un código que se leyó de una foto: puede tener un número mal
+  findUniversalCode(text: string): Promise<ProductResult[]> {
+    const code = readBarcode(text);
+    return code
+      ? this.findCode<ProductResult>(queries.SEARCH_BY_CODE, code)
+      : Promise.resolve([]);
   }
 
   // La búsqueda avanzada: con filtros, orden y el precio de los lugares elegidos

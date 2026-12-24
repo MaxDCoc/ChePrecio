@@ -2,3 +2,4 @@
 export type * from '../../../backend/src/account/account.types';
 export type * from '../../../backend/src/catalog/catalog.types';
 export type * from '../../../backend/src/items/items.types';
+export type * from '../../../backend/src/photos/photos.types';

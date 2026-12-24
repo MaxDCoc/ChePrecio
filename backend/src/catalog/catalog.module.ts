@@ -7,5 +7,6 @@ import { LiveLookup } from './live-lookup';
 @Module({
   controllers: [CatalogController],
   providers: [CatalogService, LiveLookup],
+  exports: [CatalogService],
 })
 export class CatalogModule {}

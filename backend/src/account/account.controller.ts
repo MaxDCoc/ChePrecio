@@ -32,6 +32,7 @@ export class AccountController {
     return {
       authUrl: `${this.config.supabaseUrl}/auth/v1`,
       authKey: this.config.supabaseAnonKey,
+      hasPhotos: this.config.claudeApiKey !== '',
     };
   }
 

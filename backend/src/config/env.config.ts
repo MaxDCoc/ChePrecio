@@ -15,8 +15,13 @@ export interface EnvironmentVariables {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
 
-  // Claude AI (lo usamos en la Fase 3)
+  // Claude, para reconocer productos por foto. Sin la clave, la app no ofrece
+  // las fotos.
   CLAUDE_API_KEY: string;
+  VISION_MODEL: string;
+  // Cuántas fotos se reconocen por día: entre todos y cada persona
+  PHOTOS_PER_DAY: number;
+  PHOTOS_PER_PERSON: number;
 }
 
 // Esquema de validación — define qué es obligatorio y qué tiene default
@@ -33,5 +38,8 @@ export const validationSchema = Joi.object({
   SUPABASE_URL: Joi.string().uri().required(),
   SUPABASE_ANON_KEY: Joi.string().required(),
 
-  CLAUDE_API_KEY: Joi.string().required(),
+  CLAUDE_API_KEY: Joi.string().allow('').default(''),
+  VISION_MODEL: Joi.string().default('claude-opus-5-6'),
+  PHOTOS_PER_DAY: Joi.number().integer().min(0).default(200),
+  PHOTOS_PER_PERSON: Joi.number().integer().min(0).default(20),
 });

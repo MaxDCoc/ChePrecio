@@ -38,8 +38,20 @@ export class AppConfigService {
     return this.config.get('SUPABASE_ANON_KEY', { infer: true });
   }
 
-  // Claude AI
+  // Fotos
   get claudeApiKey(): string {
     return this.config.get('CLAUDE_API_KEY', { infer: true });
+  }
+
+  get visionModel(): string {
+    return this.config.get('VISION_MODEL', { infer: true });
+  }
+
+  get photosPerDay(): number {
+    return this.config.get('PHOTOS_PER_DAY', { infer: true });
+  }
+
+  get photosPerPerson(): number {
+    return this.config.get('PHOTOS_PER_PERSON', { infer: true });
   }
 }

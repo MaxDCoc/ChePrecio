@@ -21,7 +21,10 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `durability_scores` | Puntaje oficial de durabilidad de Francia, de 0 a 10, por modelo de televisor y lavarropas |
 | `failures` | Cuántos aparatos rotos llegaron a un taller y cuántos se pudieron arreglar, por categoría y marca |
 | `sources`, `import_runs` | De dónde salió cada dato y cómo terminó cada carga |
-| `users`, `user_payment_methods`, `scans`, `owned_items`, `item_checks` | Lo que carga la gente en la app. Empiezan vacías |
+| `users`, `user_settings` | Quien se hizo una cuenta, y lo que guardó en ella: tarjetas, preferencias, favoritos y lista. El mail queda solo en Supabase Auth, y la ubicación no se guarda |
+| `owned_items` | Lo que cada uno contó que tiene o tuvo, y cuánto le duró |
+| `scans` | Las fotos que se reconocieron, para respetar el máximo por día. La foto no se guarda |
+| `user_payment_methods`, `item_checks` | Todavía no se usan |
 
 ### `current_prices`
 
@@ -31,6 +34,8 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 
 ### Reglas para no mostrar disparates
 
+- Vea, Disco y Jumbo mandan al SEPA solo el precio de lista: las columnas de promociones llegan vacías. Sus ofertas salen de sus tiendas online.
+- Lo que cuenta la gente sobre cuánto le duró algo se muestra recién con cinco personas, y cada una pesa lo mismo aunque haya cargado varias cosas.
 - De una sucursal hay que mostrar la dirección. El nombre que manda el SEPA es interno y confunde: "454 - PARQUE CHACABUCO" queda en Sarmiento 814, en el centro. Para saber dónde está, valen `lat` y `lng`: la provincia de algunas sucursales viene mal.
 - Las tiendas a veces publican precios mal cargados. El backend ignora los que están a menos del 25% de lo normal para ese producto (`product_summaries.usual_cents`). Al comparar por kilo o por litro hace lo mismo con la categoría: así no gana una caja de 20 cargada con el precio de un paquete.
 - Una oferta se mide contra lo más bajo entre el precio de lista y lo que el producto sale normalmente (`deals.was_cents`): así no cuenta un "antes" inflado. Tiene que bajar 25% y mil pesos o más, y no pedir nada a cambio. "2do al 50%" no entra.
@@ -42,13 +47,15 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 
 ## Cómo se consulta
 
-Lo resuelve el backend, en `backend/src/catalog`. Las consultas están en `catalog.queries.ts` y se prueban en `backend/test/catalog.db-spec.ts`. No hace falta una cuenta.
+Lo resuelve el backend, en `backend/src/catalog`. Las consultas están en `catalog.queries.ts` y se prueban en `backend/test/catalog.db-spec.ts`. Las que llevan 🔑 necesitan una cuenta; las demás, no.
 
 | Ruta | Qué contesta |
 | --- | --- |
 | `GET /api/products?search=yerba` | Productos por nombre. Primero los que empiezan así y se venden en más lugares |
 | `GET /api/products/barcode/7790387013627` | El producto de ese código de barras |
 | `GET /api/products/918` | Un producto |
+| `GET /api/products/918/experience` | Cuánto le duró a la gente, por marca |
+| `POST /api/products/photo` 🔑 | Qué producto es el de una foto. Lo mira Claude, con un máximo por persona y otro entre todos |
 | `GET /api/products/918/offers?lat=-34.6&lng=-58.4&km=5` | **¿Dónde está más barato?** Sucursales a esa distancia, tiendas online y promos de hoy. Sin ubicación, solo online |
 | `GET /api/basket?items=918:2,34:1&lat=…&lng=…&km=5` | Cuánto sale una lista entera en cada cadena. Primero, donde está todo |
 | `GET /api/products/list?ids=918,34` | Los precios de hoy de una lista de productos |
@@ -60,6 +67,8 @@ Lo resuelve el backend, en `backend/src/catalog`. Las consultas están en `catal
 | `GET /api/categories/289/comparison?lat=…&lng=…&km=5` | **¿Cuál me conviene?** Por kilo o litro si se consume; por año de uso si dura |
 
 A la comparación se le puede pasar `productId`, para que ese producto salga siempre con su puesto, y `size`, uno de los grupos de tamaño que devuelve (`-1` para compararlos todos).
+
+Lo de cada cuenta está en `GET` y `PATCH /api/me/settings`, `/api/me/items` y `DELETE /api/me`, que borra todo. Todas necesitan una cuenta.
 
 Los importes van en centavos, igual que en la base.
 

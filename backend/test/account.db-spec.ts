@@ -26,6 +26,7 @@ describe('Cuenta', () => {
     expect(config.body).toEqual({
       authUrl: `${server.auth.origin}/auth/v1`,
       authKey: 'publica',
+      hasPhotos: true,
     });
   });
 

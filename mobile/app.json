@@ -44,7 +44,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ChePrecio usa la cámara para leer códigos de barras.",
+          "cameraPermission": "ChePrecio usa la cámara para leer códigos de barras y reconocer productos.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -53,6 +53,14 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "ChePrecio usa tu ubicación para mostrarte las sucursales cercanas."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ChePrecio usa la foto que elijas para reconocer el producto.",
+          "cameraPermission": "ChePrecio usa la cámara para leer códigos de barras y reconocer productos.",
+          "microphonePermission": false
         }
       ],
       "expo-secure-store",

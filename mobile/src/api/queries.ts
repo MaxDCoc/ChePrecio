@@ -20,6 +20,7 @@ import type {
   ProductDetail,
   ProductOffers,
   ProductResult,
+  PublicConfig,
   SearchOptions,
   SearchPage,
   ShopBrand,
@@ -72,6 +73,13 @@ export const productQuery = (id: string) =>
     queryKey: ['product', id],
     queryFn: ({ signal }) => get<ProductDetail>(`/products/${id}`, {}, signal),
   });
+
+// Qué tiene activado el servidor
+export const configQuery = queryOptions({
+  queryKey: ['config'],
+  queryFn: ({ signal }) => get<PublicConfig>('/config', {}, signal),
+  staleTime: 60 * MINUTE,
+});
 
 export const fetchByBarcode = (code: string) =>
   get<ProductDetail>(`/products/barcode/${code}`);

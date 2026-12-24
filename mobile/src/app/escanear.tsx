@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,15 +11,22 @@ import {
 } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAccount } from '@/account';
 import { ApiError } from '@/api/client';
 import { fetchByBarcode, productQuery, queryClient } from '@/api/queries';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Field } from '@/components/Field';
 import { HeaderButton } from '@/components/HeaderButton';
+import { Icon } from '@/components/Icon';
 import { goBack, Page } from '@/components/Page';
+import { PhotoResult } from '@/components/PhotoResult';
+import { Press } from '@/components/Press';
+import { Segmented } from '@/components/Segmented';
 import { Text } from '@/components/Text';
+import { pickPhoto, useHasPhotos, usePhotoMatch } from '@/hooks/usePhotoMatch';
 import { success } from '@/lib/haptics';
+import type { Photo } from '@/lib/photo';
 import { radius, space, useColors } from '@/theme';
 
 // Los códigos de los productos. En la web la cámara solo lee QR, así que ahí
@@ -66,15 +73,34 @@ function useBarcode() {
 }
 
 type Barcode = ReturnType<typeof useBarcode>;
+type PhotoReader = ReturnType<typeof usePhotoMatch>;
 
 export default function ScanScreen() {
   const barcode = useBarcode();
+  const photo = usePhotoMatch();
+  const match = photo.data;
+  // Se leyó el código en la foto: es ese, no hay nada que elegir
+  const sureId = match?.isSure ? match.products[0].id : null;
+  useEffect(() => {
+    if (!sureId) return;
+    router.replace({ pathname: '/producto/[id]', params: { id: sureId } });
+  }, [sureId]);
+
+  if (match && !sureId) {
+    return <PhotoResult match={match} onRetry={photo.reset} />;
+  }
   return Platform.OS === 'web' ? (
-    <TypeCode barcode={barcode} />
+    <TypeCode barcode={barcode} photo={photo} />
   ) : (
-    <Scanner barcode={barcode} />
+    <Scanner barcode={barcode} photo={photo} />
   );
 }
+
+const askAccount = () =>
+  router.push({
+    pathname: '/ingresar',
+    params: { volver: '/escanear?modo=foto' },
+  });
 
 function CodeField({
   barcode: { find, retry, isLoading },
@@ -118,9 +144,17 @@ function CodeField({
   );
 }
 
-function TypeCode({ barcode }: { barcode: Barcode }) {
+function TypeCode({
+  barcode,
+  photo,
+}: {
+  barcode: Barcode;
+  photo: PhotoReader;
+}) {
+  const hasPhotos = useHasPhotos();
+  const account = useAccount();
   return (
-    <Page isNarrow title="Código de barras">
+    <Page isNarrow title="Escanear">
       <View style={styles.typed}>
         <Text color="soft">
           Escribí los números que están abajo de las barras. Desde el celular,
@@ -137,13 +171,52 @@ function TypeCode({ barcode }: { barcode: Barcode }) {
             />
           </Card>
         )}
+        {hasPhotos && (
+          <Card style={styles.problem}>
+            <Text variant="heading" accessibilityRole="header">
+              ¿No tenés el código?
+            </Text>
+            <Text color="soft">
+              Mandanos una foto del producto, con la marca a la vista, y te
+              decimos cuál es.{!account && ' Para esto hace falta una cuenta.'}
+            </Text>
+            {photo.error && (
+              <Text color="bad" accessibilityLiveRegion="polite">
+                {photo.error.message}
+              </Text>
+            )}
+            <Button
+              icon="camera"
+              label={
+                photo.isPending
+                  ? 'Mirando la foto…'
+                  : account
+                    ? 'Elegir una foto'
+                    : 'Crear mi cuenta o ingresar'
+              }
+              disabled={photo.isPending}
+              onPress={account ? () => photo.mutate(pickPhoto) : askAccount}
+            />
+            <Text variant="small">{PRIVACY}</Text>
+          </Card>
+        )}
       </View>
     </Page>
   );
 }
 
-function Scanner({ barcode }: { barcode: Barcode }) {
-  const { isLoading, problem, find, retry } = barcode;
+type Mode = 'codigo' | 'foto';
+
+function Scanner({ barcode, photo }: { barcode: Barcode; photo: PhotoReader }) {
+  const params = useLocalSearchParams<{ modo?: Mode }>();
+  const hasPhotos = useHasPhotos();
+  const [mode, setMode] = useState<Mode>(params.modo ?? 'codigo');
+  const isPhoto = hasPhotos && mode === 'foto';
+  const camera = useRef<CameraView>(null);
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const isLoading = isPhoto ? photo.isPending : barcode.isLoading;
+  const problem = isPhoto ? (photo.error?.message ?? null) : barcode.problem;
+  const retry = isPhoto ? photo.reset : barcode.retry;
   const colors = useColors();
   const isCalm = useReducedMotion();
   const { top, bottom } = useSafeAreaInsets();
@@ -154,11 +227,15 @@ function Scanner({ barcode }: { barcode: Barcode }) {
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       {isCameraOn && (
         <CameraView
+          ref={camera}
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
           barcodeScannerSettings={{ barcodeTypes: [...CODES] }}
-          onBarcodeScanned={({ data }) => void find(data)}
+          onCameraReady={() => setIsCameraReady(true)}
+          onBarcodeScanned={
+            isPhoto ? undefined : ({ data }) => void barcode.find(data)
+          }
         />
       )}
       <View style={[styles.top, { paddingTop: top + space.s }]}>
@@ -184,8 +261,14 @@ function Scanner({ barcode }: { barcode: Barcode }) {
 
       <View style={styles.middle}>
         {isCameraOn && !problem && (
-          <View style={[styles.frame, { borderColor: colors.sun }]}>
-            {!isCalm && (
+          <View
+            style={[
+              styles.frame,
+              isPhoto && styles.photoFrame,
+              { borderColor: colors.sun },
+            ]}
+          >
+            {!isCalm && !isPhoto && (
               <Animated.View
                 style={[styles.beam, { backgroundColor: colors.sun }, SWEEP]}
               />
@@ -194,7 +277,14 @@ function Scanner({ barcode }: { barcode: Barcode }) {
         )}
         <View style={styles.message} accessibilityLiveRegion="polite">
           {isLoading ? (
-            <ActivityIndicator color={colors.sun} size="large" />
+            <>
+              <ActivityIndicator color={colors.sun} size="large" />
+              {isPhoto && (
+                <Text variant="heading" color="plate">
+                  Mirando la foto…
+                </Text>
+              )}
+            </>
           ) : problem ? (
             <>
               <Text variant="heading" color="plate" style={styles.center}>
@@ -206,19 +296,25 @@ function Scanner({ barcode }: { barcode: Barcode }) {
                   onPress={() => router.replace('/buscar')}
                 />
                 {isCameraOn && (
-                  <Button kind="quiet" label="Leer otro" onPress={retry} />
+                  <Button
+                    kind="quiet"
+                    label={isPhoto ? 'Probar de nuevo' : 'Leer otro'}
+                    onPress={retry}
+                  />
                 )}
               </View>
             </>
           ) : isCameraOn ? (
             <Text variant="heading" color="plate" style={styles.center}>
-              Apuntá al código de barras
+              {isPhoto
+                ? 'Que se lea bien la marca'
+                : 'Apuntá al código de barras'}
             </Text>
           ) : (
             permission && (
               <>
                 <Text variant="heading" color="plate" style={styles.center}>
-                  Para leer códigos hace falta la cámara
+                  Para escanear hace falta la cámara
                 </Text>
                 <Button
                   icon="camera"
@@ -242,12 +338,89 @@ function Scanner({ barcode }: { barcode: Barcode }) {
         style={{
           padding: space.l,
           paddingBottom: Math.max(bottom, space.l),
+          gap: space.m,
           backgroundColor: colors.bg,
         }}
       >
-        <CodeField barcode={barcode} label="O escribí el número" />
+        {hasPhotos && (
+          <Segmented<Mode>
+            label="Qué escanear"
+            options={[
+              { id: 'codigo', label: 'Código', icon: 'barcode-scan' },
+              { id: 'foto', label: 'Foto', icon: 'camera' },
+            ]}
+            selected={mode}
+            onSelect={setMode}
+          />
+        )}
+        {isPhoto ? (
+          <PhotoButtons
+            photo={photo}
+            canShoot={Boolean(isCameraOn) && isCameraReady}
+            shoot={async () =>
+              (await camera.current?.takePictureAsync({ quality: 0.8 })) ?? null
+            }
+          />
+        ) : (
+          <CodeField barcode={barcode} label="O escribí el número" />
+        )}
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+const PRIVACY =
+  'Una IA mira la foto solo para reconocer el producto. No la guardamos.';
+
+function PhotoButtons({
+  photo,
+  canShoot,
+  shoot,
+}: {
+  photo: PhotoReader;
+  canShoot: boolean;
+  shoot: () => Promise<Photo | null>;
+}) {
+  const colors = useColors();
+  if (!useAccount()) {
+    return (
+      <View style={styles.code}>
+        <Text color="soft">
+          Para reconocer un producto por foto hace falta una cuenta.
+        </Text>
+        <Button label="Crear mi cuenta o ingresar" onPress={askAccount} />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.code}>
+      <View style={styles.shoot}>
+        <View style={styles.side}>
+          <HeaderButton
+            icon="image-outline"
+            label="Elegir una foto que ya tengo"
+            onPress={() => photo.mutate(pickPhoto)}
+          />
+        </View>
+        <Press
+          accessibilityLabel="Sacar la foto"
+          depth={0.9}
+          disabled={!canShoot || photo.isPending}
+          style={[
+            styles.shutter,
+            { backgroundColor: colors.sun, borderColor: colors.ink },
+            (!canShoot || photo.isPending) && styles.off,
+          ]}
+          onPress={() => photo.mutate(shoot)}
+        >
+          <Icon name="camera" size={30} color="onSun" />
+        </Press>
+        <View style={styles.side} />
+      </View>
+      <Text variant="small" style={styles.center}>
+        {PRIVACY}
+      </Text>
+    </View>
   );
 }
 
@@ -292,6 +465,18 @@ const styles = StyleSheet.create({
     borderRadius: radius.l,
     overflow: 'hidden',
   },
+  photoFrame: { height: 300 },
+  shoot: { flexDirection: 'row', alignItems: 'center' },
+  side: { flex: 1, alignItems: 'center' },
+  shutter: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  off: { opacity: 0.5 },
   beam: { height: 3, marginHorizontal: space.m, borderRadius: 2 },
   message: {
     alignItems: 'center',

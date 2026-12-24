@@ -5,6 +5,8 @@ import type { Department } from '../catalog/catalog.types';
 export interface PublicConfig {
   authUrl: string;
   authKey: string;
+  // ¿Se pueden reconocer productos por foto?
+  hasPhotos: boolean;
 }
 
 export interface SavedFavorite {

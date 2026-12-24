@@ -9,9 +9,9 @@ import { validationSchema } from './config/env.config';
 import { ENTITIES } from './entities';
 import { AccountModule } from './account/account.module';
 import { SupabaseModule } from './supabase/supabase.module';
-import { AiModule } from './ai/ai.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { ItemsModule } from './items/items.module';
+import { PhotosModule } from './photos/photos.module';
 import { databaseSsl } from './config/database-ssl';
 
 @Module({
@@ -41,9 +41,9 @@ import { databaseSsl } from './config/database-ssl';
 
     AccountModule,
     SupabaseModule,
-    AiModule,
     CatalogModule,
     ItemsModule,
+    PhotosModule,
   ],
   controllers: [AppController],
   providers: [AppService],

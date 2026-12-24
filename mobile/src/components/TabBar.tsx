@@ -29,7 +29,7 @@ export function TabBar() {
       <Tab {...home} />
       <Tab {...deals} />
       <Press
-        accessibilityLabel="Escanear un código de barras"
+        accessibilityLabel="Escanear un producto"
         depth={0.94}
         style={base.tab}
         onPress={() => {
