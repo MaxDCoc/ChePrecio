@@ -33,44 +33,19 @@ describe('AppController (e2e)', () => {
     });
   });
 
-  describe('GET /api/me', () => {
-    it('debería responder 401 sin token de autenticación', () => {
+  // Con una cuenta de verdad se prueba en account.db-spec.ts
+  describe('GET /api/me/settings', () => {
+    it('sin cuenta responde 401', () => {
       return request(app.getHttpServer() as Server)
-        .get('/api/me')
+        .get('/api/me/settings')
         .expect(401);
     });
 
-    it('debería responder 401 con un token inválido', () => {
+    it('con un token inválido responde 401', () => {
       return request(app.getHttpServer() as Server)
-        .get('/api/me')
+        .get('/api/me/settings')
         .set('Authorization', 'Bearer token-invalido-falso')
         .expect(401);
-    });
-
-    // Este test SÍ necesita un token real de Supabase
-    // Lo tomamos de una variable de entorno que vamos a setear
-    // solo para tests, así no hardcodeamos un token que puede expirar
-    it('debería responder 200 con un token válido', () => {
-      const validToken = process.env.TEST_USER_JWT;
-
-      // Si no seteamos el token, SALTAMOS el test en vez de fallar
-      // esto evita que el pipeline falle si todavía no configuramos el token de test
-      if (!validToken) {
-        console.warn(
-          '⚠️  TEST_USER_JWT no está seteado — saltando test de token válido',
-        );
-        return;
-      }
-
-      return request(app.getHttpServer() as Server)
-        .get('/api/me')
-        .set('Authorization', `Bearer ${validToken}`)
-        .expect(200)
-        .expect((res) => {
-          const body = res.body as { user: { id: string; email: string } };
-          expect(body.user).toHaveProperty('id');
-          expect(body.user).toHaveProperty('email');
-        });
     });
   });
 });
