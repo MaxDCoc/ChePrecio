@@ -44,6 +44,14 @@ export const CLUBS = {
     url: null,
     hasPrices: true,
   },
+  jumboPrime: {
+    name: 'Jumbo Prime',
+    shop: null,
+    isFree: false,
+    about: 'Rebajas todas las semanas en Jumbo y en Disco. Se paga por mes.',
+    url: 'https://www.jumbo.com.ar/eventos/descuentos-jumbo-prime',
+    hasPrices: true,
+  },
   dia: {
     name: 'Club Día',
     shop: 'Día',

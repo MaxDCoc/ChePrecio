@@ -48,6 +48,24 @@ export async function fetchPage(
   return { text: await response.text(), headers: response.headers };
 }
 
+// Le manda datos a una página y lee lo que contesta. Null si no existe.
+export async function postJson<T>(
+  url: string,
+  body: unknown,
+): Promise<T | null> {
+  return retry(async () => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { ...HEADERS, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${response.status} en ${url}`);
+    return (await response.json()) as T;
+  });
+}
+
 // Baja un archivo grande directo al disco, sin tenerlo entero en memoria
 export async function downloadFile(url: string, path: string): Promise<void> {
   await retry(async () => {

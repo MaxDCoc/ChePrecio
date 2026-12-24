@@ -1,4 +1,5 @@
 // src/importers/online/stores.ts
+import { addPromos } from './cencosud';
 import { fetchCoto } from './coto';
 import type { OnlineOffer } from './offer';
 import {
@@ -32,7 +33,13 @@ function vtexStore(
   name: string,
   chain: string,
   host: string,
-  ask: { known?: boolean; durables?: boolean; catalog?: CatalogOptions },
+  ask: {
+    known?: boolean;
+    durables?: boolean;
+    catalog?: CatalogOptions;
+    // Jumbo, Disco y Vea: la sucursal con la que se preguntan sus promos
+    promosFrom?: string;
+  },
   area?: DeliveryArea,
 ): OnlineStore {
   return {
@@ -41,11 +48,14 @@ function vtexStore(
     url: `https://${host}`,
     host,
     area,
-    fetch: async (codes) => [
-      ...(ask.catalog ? await fetchCatalog(host, ask.catalog) : []),
-      ...(ask.known ? await fetchByCodes(host, codes) : []),
-      ...(ask.durables ? await fetchDurables(host) : []),
-    ],
+    fetch: async (codes) => {
+      const offers = [
+        ...(ask.catalog ? await fetchCatalog(host, ask.catalog) : []),
+        ...(ask.known ? await fetchByCodes(host, codes) : []),
+        ...(ask.durables ? await fetchDurables(host) : []),
+      ];
+      return ask.promosFrom ? addPromos(host, ask.promosFrom, offers) : offers;
+    },
   };
 }
 
@@ -55,9 +65,6 @@ const GROCERIES =
   /almac|desayuno|bebida|l[aá]cte|carne|fruta|verdura|pan|congelad|limpieza|perfum|beb[eé]|mascota|cuidado|fresco|quesos|fiambre|kiosco|farmacia/i;
 
 const DURABLES = { durables: true };
-// Jumbo, Vea y Disco publican cientos de miles de productos sin stock: se les
-// pregunta por los códigos que ya conocemos
-const KNOWN = { known: true };
 const EVERYTHING = { catalog: {} };
 
 // Los supermercados que son de un solo lugar: el centro y hasta dónde tienen
@@ -79,9 +86,12 @@ export const ONLINE_STORES: OnlineStore[] = [
       catalog: { sections: GROCERIES, onlyInStock: true },
     },
   ),
+  // Jumbo, Vea y Disco publican cientos de miles de productos sin stock: se les
+  // pregunta por los códigos que ya conocemos
   vtexStore('Jumbo online', 'Jumbo', 'www.jumbo.com.ar', {
     known: true,
     durables: true,
+    promosFrom: 'jumboargentinaj5202martinez',
   }),
   {
     name: 'Coto Digital',
@@ -99,8 +109,14 @@ export const ONLINE_STORES: OnlineStore[] = [
     durables: true,
     catalog: { sections: GROCERIES, onlyInStock: true },
   }),
-  vtexStore('Vea online', 'Vea', 'www.vea.com.ar', KNOWN),
-  vtexStore('Disco online', 'Disco', 'www.disco.com.ar', KNOWN),
+  vtexStore('Vea online', 'Vea', 'www.vea.com.ar', {
+    known: true,
+    promosFrom: 'jumboargentinav700cordoba700',
+  }),
+  vtexStore('Disco online', 'Disco', 'www.disco.com.ar', {
+    known: true,
+    promosFrom: 'jumboargentinad061',
+  }),
   vtexStore(
     'Toledo Digital',
     'Toledo',
