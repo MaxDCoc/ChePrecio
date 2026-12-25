@@ -142,7 +142,9 @@ export function BetterChoice({ alternative }: { alternative: Alternative }) {
 // La cuenta entra siempre en un renglón: si los números son largos, se achica
 function sizeOf({ price, divider, result }: NonNullable<Verdict['equation']>) {
   const letters = price.length + divider.value.length + result.length;
-  return letters <= 20 ? 21 : letters <= 24 ? 18.5 : 16;
+  if (letters <= 20) return 21;
+  if (letters <= 24) return 18.5;
+  return letters <= 28 ? 16 : 13;
 }
 
 function Part({

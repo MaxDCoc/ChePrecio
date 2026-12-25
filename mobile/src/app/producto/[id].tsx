@@ -16,7 +16,7 @@ import { ComparisonNotes, perOf, Repairs } from '@/components/ComparisonParts';
 import { ComparisonRow, toItems } from '@/components/ComparisonRow';
 import { ExperienceCard } from '@/components/ExperienceCard';
 import { ErrorMessage } from '@/components/Message';
-import { OffersSection } from '@/components/OffersSection';
+import { OfferPromos, OffersSection } from '@/components/OffersSection';
 import { Page } from '@/components/Page';
 import { ActionBar, ProductActions } from '@/components/ProductActions';
 import { ProductImage } from '@/components/ProductImage';
@@ -68,6 +68,9 @@ export default function ProductScreen() {
   const others = product && comparison.data && (
     <Others product={product} data={comparison.data} />
   );
+  // Lo primero que se busca: cuánto sale y dónde. En la compu va al costado.
+  const prices = <OffersSection query={offers} product={product} />;
+  const promos = <OfferPromos data={offers.data} />;
   const experience = product?.category?.kind === 'durable' && (
     <ExperienceCard product={product} />
   );
@@ -95,6 +98,7 @@ export default function ProductScreen() {
             </View>
           </View>
           {isWide && inList && <ProductActions product={inList} />}
+          {!isWide && prices}
           {isJudging ? (
             <Card style={styles.judging} accessibilityLabel="Cargando">
               <Bone height={52} round={radius.m} />
@@ -112,7 +116,8 @@ export default function ProductScreen() {
           {isWide && experience}
         </View>
         <View style={[styles.column, isWide && styles.right]}>
-          <OffersSection query={offers} product={product} />
+          {isWide && prices}
+          {promos}
           {!isWide && others}
           {!isWide && experience}
         </View>
