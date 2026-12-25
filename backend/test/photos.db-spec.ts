@@ -111,10 +111,25 @@ describe('Reconocer por foto', () => {
     expect(await countScans()).toBe(1);
   });
 
-  it('si Claude no anda, avisa y la foto no cuenta', async () => {
-    claude.answer({ status: 401 });
+  // Sin saldo y con una foto rota, Claude contesta el mismo 400
+  it.each([
+    [401, 'invalid x-api-key'],
+    [400, 'Your credit balance is too low to access the Anthropic API.'],
+    [400, 'You have reached your specified API usage limits.'],
+  ])('si Claude no anda (%i), avisa y la foto no cuenta', async (...error) => {
+    const [status, problem] = error;
+    claude.answer({ status, problem });
     await send(ANA).expect(503);
     expect(await countScans()).toBe(0);
+  });
+
+  it('una foto que no se puede abrir cuenta como no reconocida', async () => {
+    claude.answer({
+      status: 400,
+      problem: 'messages.0.content.0.image.source: Could not process image',
+    });
+    const response = await send(ANA).expect(200);
+    expect(response.body).toEqual({ text: null, isSure: false, products: [] });
   });
 
   it('solo acepta fotos, y no muy pesadas', async () => {

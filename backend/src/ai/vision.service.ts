@@ -83,8 +83,12 @@ export class VisionService {
         ],
       });
     } catch (error) {
-      // Una foto que Claude no puede abrir no es culpa del servicio
-      if (error instanceof Anthropic.BadRequestError) {
+      // Una foto que Claude no puede abrir no es culpa del servicio. Quedarse
+      // sin saldo o llegar al tope de gasto, sí, y contesta el mismo 400.
+      if (
+        error instanceof Anthropic.BadRequestError &&
+        /image/i.test(error.message)
+      ) {
         this.logger.warn(`Claude rechazó la foto: ${error.message}`);
         return null;
       }

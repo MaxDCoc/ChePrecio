@@ -4,6 +4,8 @@ import type { AddressInfo } from 'net';
 
 export interface FakeAnswer {
   status?: number;
+  // Qué dice si el estado es un error
+  problem?: string;
   // Lo que "leyó" de la foto, o un texto cualquiera
   reading?: object | string;
   stopReason?: string;
@@ -26,7 +28,12 @@ export async function startFakeClaude(port = 0) {
       requests.push(
         JSON.parse(Buffer.concat(chunks).toString()) as SentRequest,
       );
-      const { status = 200, reading = {}, stopReason = 'end_turn' } = next;
+      const {
+        status = 200,
+        problem = 'No',
+        reading = {},
+        stopReason = 'end_turn',
+      } = next;
       response.writeHead(status, { 'Content-Type': 'application/json' });
       response.end(
         JSON.stringify(
@@ -48,7 +55,7 @@ export async function startFakeClaude(port = 0) {
                   },
                 ],
               }
-            : { type: 'error', error: { type: 'error', message: 'No' } },
+            : { type: 'error', error: { type: 'error', message: problem } },
         ),
       );
     });

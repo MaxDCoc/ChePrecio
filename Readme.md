@@ -29,6 +29,18 @@ cheprecio/
 cd backend
 npm run start:dev
 
+Lee `backend/.env`, que nunca se sube:
+
+| Variable | Para qué |
+| --- | --- |
+| `DATABASE_URL` | La base de datos |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Las cuentas. Sus mails, en [docs/mails.md](docs/mails.md) |
+| `CLAUDE_API_KEY` | Reconocer productos por foto. Vacía, la app no muestra esa opción |
+| `VISION_MODEL` | Con qué modelo de Claude. Si falta, `claude-opus-5-6` |
+| `PHOTOS_PER_DAY`, `PHOTOS_PER_PERSON` | Cuántas fotos se reconocen por día, entre todos y por persona. Si faltan, 200 y 20 |
+
+`npm run ai:check` dice si la clave de Claude anda, sin mostrarla ni gastar.
+
 ### Mobile
 cd mobile
 npx expo start
