@@ -1,4 +1,6 @@
 // src/catalog/catalog.queries.ts
+import type { Content } from '../importers/shared/content';
+
 // Las consultas del catálogo. Las reglas para no mostrar disparates están
 // explicadas en docs/base-de-datos.md.
 
@@ -66,14 +68,23 @@ export function matchText(terms: string[][], add: (value: unknown) => number) {
   return { where: matches.join('\n      AND '), relevance };
 }
 
-export function searchProducts(terms: string[][]): Query {
+// Con un tamaño, van primero los que traen eso, lo escriban como lo escriban
+export function searchProducts(
+  terms: string[][],
+  size: Content | null = null,
+): Query {
   const params: unknown[] = [];
-  const { where, relevance } = matchText(terms, (value) => params.push(value));
+  const add = (value: unknown) => params.push(value);
+  const { where, relevance } = matchText(terms, add);
+  const sameSize = size
+    ? `(p.content_amount = $${add(size.amount)}::numeric
+        AND p.content_unit = $${add(size.unit)}) IS TRUE DESC, `
+    : '';
   return {
     params,
     sql: `${PRODUCT_RESULT}
     WHERE ${where}
-    ORDER BY ${relevance()} DESC, p.name
+    ORDER BY ${sameSize}${relevance()} DESC, p.name
     LIMIT 30`,
   };
 }

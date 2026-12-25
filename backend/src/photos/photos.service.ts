@@ -103,7 +103,7 @@ export class PhotosService {
     return {
       text,
       isSure: false,
-      products: await this.catalog.findClosest([...new Set(searches)]),
+      products: await this.catalog.findClosest([...new Set(searches)], size),
     };
   }
 }

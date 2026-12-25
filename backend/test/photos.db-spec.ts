@@ -34,6 +34,11 @@ describe('Reconocer por foto', () => {
         (3, 'Leche La Serenísima Descremada 1 L', 1),
         (4, 'Leche Sancor Entera 1 L', NULL),
         (5, 'Fideos Matarazzo Tirabuzón 500 g', NULL);
+      INSERT INTO products (id, name, content_amount, content_unit)
+        OVERRIDING SYSTEM VALUE VALUES
+        (6, 'Pantene shampoo detox 750 ml.', 750, 'ml'),
+        (7, 'Shampoo Pantene detox 400 cc.', 400, 'ml'),
+        (8, 'Shampoo Pantene detox sin datos', NULL, NULL);
       INSERT INTO product_codes (code, product_id)
         VALUES ('7790742034502', 3);
       INSERT INTO product_summaries (product_id, places, cents, usual_cents)
@@ -79,6 +84,19 @@ describe('Reconocer por foto', () => {
       type: 'image',
       source: { media_type: 'image/jpeg' },
     });
+  });
+
+  // "400 ml" en la foto y "400 cc." en el nombre son lo mismo
+  it('primero va el del tamaño que se ve, lo escriban como lo escriban', async () => {
+    const match = await read({
+      name: 'shampoo detox',
+      brand: 'Pantene',
+      size: '400 ml',
+      barcode: null,
+    });
+    const ids = match.products.map(({ id }) => id);
+    expect(ids).toHaveLength(3);
+    expect(ids[0]).toBe('7');
   });
 
   it('con el código de barras, es ese', async () => {

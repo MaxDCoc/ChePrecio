@@ -2,6 +2,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { ContentUnit } from '../entities';
+import { findContent } from '../importers/shared/content';
 import { normalizeCode } from '../importers/shared/product-code';
 import {
   ALL_SIZES,
@@ -84,8 +85,13 @@ export class CatalogService {
   }
 
   // Los que más se acercan a lo que se vio en una foto. Las búsquedas van de la
-  // más precisa a la más amplia: se siguen probando hasta juntar algunos.
-  async findClosest(searches: string[]): Promise<ProductResult[]> {
+  // más precisa a la más amplia: se siguen probando hasta juntar algunos. En
+  // cada una van primero los del tamaño que se leyó: "400 ml".
+  async findClosest(
+    searches: string[],
+    sizeText: string | null = null,
+  ): Promise<ProductResult[]> {
+    const size = sizeText ? findContent(sizeText, 0, '') : null;
     const found = new Map<string, ProductResult>();
     const run = async (
       query: (terms: string[][]) => queries.Query,
@@ -100,7 +106,7 @@ export class CatalogService {
       }
     };
     for (const text of searches) {
-      await run(queries.searchProducts, text);
+      await run((terms) => queries.searchProducts(terms, size), text);
       if (found.size >= ENOUGH_CLOSEST) break;
     }
     if (found.size === 0) await run(queries.searchSimilar, searches[0]);
