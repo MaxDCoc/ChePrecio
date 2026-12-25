@@ -78,7 +78,7 @@ Casi todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos 
 
 | Pipeline | Cuándo | Qué hace |
 | --- | --- | --- |
-| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online y farmacias, promos de Carrefour y Changomás, Cuenta DNI, marcas mal cargadas y categorías estimadas |
+| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online y farmacias, promos de Carrefour y Changomás, Cuenta DNI, marcas mal cargadas y categorías estimadas. A las 23:40 hay un segundo intento, que repite solo las fuentes que fallaron |
 | [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y de puntajes de durabilidad, y anota en un issue los estudios nuevos que encuentra |
 | [Monitor de la base](../.github/workflows/base-de-datos.yml) | Cuatro veces por día | Evita que Supabase la pause. Avisa si no responde, si se está llenando o si una fuente dejó de actualizarse |
 | Copia de la base | Todas las noches | Corre en un repositorio privado, porque las copias tienen datos de usuarios |
@@ -109,6 +109,7 @@ Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican
 | `npm run import:store-promos` | Promos de Carrefour y Changomás con bancos, billeteras y clubes | Sus páginas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |
+| `npm run import:pending` | Repite las cargas diarias que hoy fallaron | Las mismas páginas |
 | `npm run correct:brands` | Corrige las marcas mal cargadas: si el nombre dice otra marca conocida, vale la del nombre | Los nombres ya cargados |
 | `npm run estimate:categories` | Deduce la categoría de los productos que ninguna tienda clasificó | Los nombres ya cargados |
 | `npm run find:studies` | Muestra estudios nuevos sobre vida útil. No carga nada | OpenAlex, Zenodo, Unión Europea |

@@ -40,7 +40,7 @@ interface SavedChain extends SepaChain {
 const MAX_AGE_DAYS = 30;
 const DAY_MS = 86_400_000;
 
-const SOURCE = {
+export const SEPA = {
   name: 'SEPA',
   kind: 'prices',
   url: 'https://datos.produccion.gob.ar/dataset/sepa-precios',
@@ -53,7 +53,7 @@ export async function importSepa(
   zipPath: string,
   onResult: (result: ChainResult) => void = () => {},
 ): Promise<ChainResult[]> {
-  const sourceId = await findSourceId(db, SOURCE);
+  const sourceId = await findSourceId(db, SEPA);
   const zip = await openZip(zipPath);
   try {
     const files = zip.entries

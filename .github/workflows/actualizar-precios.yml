@@ -4,10 +4,17 @@ name: Actualizar precios
 # Carga todos los días los precios y las promos nuevas. Cada fuente va por
 # separado: si una falla, las demás se cargan igual, el pipeline queda en rojo
 # y GitHub manda un mail. Los precios que ya estaban no se pierden.
+# Unas horas después hay un segundo intento, que repite solo lo que falló.
 on:
   schedule:
     - cron: '40 20 * * *'    # 17:40 de Argentina: el SEPA publica a las 16:20
+    - cron: '40 2 * * *'     # 23:40 de Argentina: el segundo intento
   workflow_dispatch:         # también se puede correr a mano
+    inputs:
+      solo_lo_que_falta:
+        description: Solo lo que hoy falló
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +27,7 @@ concurrency:
 jobs:
   cargar:
     name: Cargar precios y promos
+    if: ${{ github.event.schedule != '40 2 * * *' && !inputs.solo_lo_que_falta }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     defaults:
@@ -87,3 +95,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow enable actualizar-precios.yml --repo "$GITHUB_REPOSITORY"
+
+  reintentar:
+    name: Repetir lo que falló
+    if: ${{ github.event.schedule == '40 2 * * *' || inputs.solo_lo_que_falta }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Mira en la base qué fuentes no se cargaron hoy. Si están todas, termina
+      - name: Cargar lo que falta
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npm run import:pending
