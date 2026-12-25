@@ -1,21 +1,18 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '@/components/Button';
 import { InterestPicker } from '@/components/InterestPicker';
 import { Page } from '@/components/Page';
 import { PaymentPicker } from '@/components/PaymentPicker';
+import { StepsFooter } from '@/components/StepsFooter';
 import { Text } from '@/components/Text';
 import { useInterests } from '@/hooks/useInterests';
 import { useMyPayments } from '@/hooks/usePayments';
 import { success } from '@/lib/haptics';
-import { MAX_WIDTH, radius, space, themed } from '@/theme';
+import { space } from '@/theme';
 
 // Los primeros pasos de una cuenta nueva. Se pueden saltear.
 export default function WelcomeScreen() {
-  const styles = useStyles();
-  const { bottom } = useSafeAreaInsets();
   const interests = useInterests();
   const payments = useMyPayments();
   const [step, setStep] = useState(0);
@@ -44,38 +41,20 @@ export default function WelcomeScreen() {
       key={step}
       title={title}
       footer={
-        <View
-          style={[styles.footer, { paddingBottom: Math.max(bottom, space.m) }]}
-        >
-          <View style={base.actions}>
-            <View
-              style={base.dots}
-              accessible
-              accessibilityLabel={`Paso ${step + 1} de ${steps.length}`}
-            >
-              {steps.map((one, i) => (
-                <View
-                  key={one.title}
-                  style={[styles.dot, i <= step && styles.dotOn]}
-                />
-              ))}
-            </View>
-            <View style={base.button}>
-              <Button
-                kind={hasChosen ? 'primary' : 'quiet'}
-                label={hasChosen ? (isLast ? 'Listo' : 'Seguir') : 'Ahora no'}
-                onPress={() => {
-                  if (!isLast) return setStep(step + 1);
-                  success();
-                  router.replace('/');
-                }}
-              />
-            </View>
-          </View>
-        </View>
+        <StepsFooter
+          count={steps.length}
+          step={step}
+          label={hasChosen ? (isLast ? 'Listo' : 'Seguir') : 'Ahora no'}
+          isDone={hasChosen}
+          onNext={() => {
+            if (!isLast) return setStep(step + 1);
+            success();
+            router.replace('/');
+          }}
+        />
       }
     >
-      <View style={base.content}>
+      <View style={styles.content}>
         <Text color="soft">{detail}</Text>
         {picker}
       </View>
@@ -83,33 +62,6 @@ export default function WelcomeScreen() {
   );
 }
 
-const base = StyleSheet.create({
+const styles = StyleSheet.create({
   content: { padding: space.l, paddingTop: 0, gap: space.l },
-  actions: {
-    width: '100%',
-    maxWidth: MAX_WIDTH,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.l,
-  },
-  dots: { flexDirection: 'row', gap: 6 },
-  button: { flex: 1 },
 });
-
-const useStyles = themed((colors) => ({
-  footer: {
-    paddingHorizontal: space.l,
-    paddingTop: space.m,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    backgroundColor: colors.bg,
-  },
-  dot: {
-    width: 26,
-    height: 7,
-    borderRadius: radius.full,
-    backgroundColor: colors.line,
-  },
-  dotOn: { backgroundColor: colors.ink },
-}));

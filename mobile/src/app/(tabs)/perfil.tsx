@@ -124,6 +124,15 @@ export default function ProfileScreen() {
             onPress={() => router.navigate('/promos')}
           />
         </Card>
+        <Card style={styles.card}>
+          <MenuRow
+            isFirst
+            icon="gamepad-variant-outline"
+            title="Cómo funciona"
+            detail="La app en cuatro juegos cortos"
+            onPress={() => router.navigate('/como-funciona')}
+          />
+        </Card>
       </View>
     </Page>
   );

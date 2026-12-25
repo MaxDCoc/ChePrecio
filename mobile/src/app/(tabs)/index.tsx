@@ -20,6 +20,7 @@ import { Backdrop } from '@/components/Backdrop';
 import { Card } from '@/components/Card';
 import { DealsStage } from '@/components/DealsStage';
 import { Doors } from '@/components/Doors';
+import { FirstTime } from '@/components/FirstTime';
 import { MenuRow } from '@/components/MenuRow';
 import { ErrorMessage } from '@/components/Message';
 import { Section } from '@/components/Section';
@@ -140,6 +141,7 @@ export default function HomeScreen() {
         </View>
       )}
       <View style={[styles.width, hasResults && styles.hidden]}>
+        <FirstTime />
         <View onLayout={onDoors}>
           <Doors example={deals.data?.[0]} isVisible={seesDoors} />
         </View>
