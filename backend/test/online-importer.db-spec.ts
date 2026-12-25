@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import type { OnlineOffer } from '../src/importers/online/offer';
 import { saveOnlineStore } from '../src/importers/online/online-importer';
+import { removeOldHistory } from '../src/importers/shared/prices';
 import { createTestDatabase } from './test-database';
 
 const NALDO = { name: 'Naldo', chain: 'Naldo', url: 'https://naldo' };
@@ -288,5 +289,19 @@ describe('Importador de tiendas online', () => {
       { cents: 1000, to: '2026-12-23' },
       { cents: 1200, from: '2026-12-24', to: null },
     ]);
+  });
+
+  it('el historial se guarda tres días y lo vigente no se borra', async () => {
+    await saveOnlineStore(db, NALDO, [offer()], '2026-12-20');
+    await saveOnlineStore(
+      db,
+      NALDO,
+      [offer({ listCents: 1200 })],
+      '2026-12-21',
+    );
+    await removeOldHistory(db, '2026-12-23');
+    expect(await prices()).toHaveLength(2);
+    await removeOldHistory(db, '2026-12-24');
+    expect(await prices()).toMatchObject([{ cents: 1200, to: null }]);
   });
 });

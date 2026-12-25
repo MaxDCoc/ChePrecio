@@ -2,7 +2,7 @@
 // Uso: npm run import:online -- [--solo Tienda] [--sin Tienda] [carpeta]
 // En la carpeta guarda lo que baja, para no empezar de cero si se corta
 import { parseArgs } from 'util';
-import { removeUnusedGroups } from '../shared/prices';
+import { removeOldHistory, removeUnusedGroups } from '../shared/prices';
 import { runImporter } from '../shared/run-importer';
 import { refreshDeals } from '../shared/deals';
 import { tidyPrices, warmSearch } from '../shared/speed';
@@ -34,6 +34,8 @@ runImporter(async (db, args) => {
       process.exitCode = 1;
     }
   }
+  // También acá: si el SEPA pasa días caído, el historial se acumula igual
+  await removeOldHistory(db, today);
   await removeUnusedGroups(db);
   await refreshSummaries(db);
   await refreshDeals(db);
