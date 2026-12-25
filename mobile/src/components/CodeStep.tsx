@@ -26,9 +26,11 @@ export function CodeStep({ email, type, onCode }: Props) {
   return (
     <View style={styles.step}>
       <Text color="soft">
-        Te mandamos un mail a <Text variant="strong">{email}</Text>. Escribí el
-        código que trae, o tocá su enlace. Si no lo ves, fijate en el correo no
-        deseado.
+        {type === 'recovery'
+          ? 'Si hay una cuenta con ese mail, te llega un código a '
+          : 'Te mandamos un código a '}
+        <Text variant="strong">{email}</Text>. Si no lo ves, fijate en el correo
+        no deseado.
       </Text>
       <FormField
         label="Código"

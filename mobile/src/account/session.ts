@@ -100,6 +100,8 @@ const MESSAGES: Record<string, string> = {
   same_password: 'Es la misma que tenías. Elegí otra.',
   otp_expired: 'Ese código no es, o ya venció. Podés pedir otro.',
   email_address_invalid: 'Ese mail no parece válido.',
+  email_address_not_authorized:
+    'Todavía no podemos mandar mails a esa dirección.',
   validation_failed: 'Ese mail no parece válido.',
   over_email_send_rate_limit:
     'Ya te mandamos varios mails. Esperá unos minutos y probá de nuevo.',
@@ -153,7 +155,12 @@ export async function signIn(
 ): Promise<Outcome> {
   const auth = await getClient();
   const result = await auth.signInWithPassword({ email, password });
-  if (result.error?.code === 'email_not_confirmed') return 'confirm';
+  if (result.error?.code === 'email_not_confirmed') {
+    // El código de cuando se registró ya pudo vencer: va otro. Si no sale, en
+    // la pantalla del código se puede volver a pedir.
+    await sendCode(email, 'email').catch(() => {});
+    return 'confirm';
+  }
   check(result);
   return 'in';
 }
