@@ -128,6 +128,11 @@ export class AdvancedSearchDto extends SearchOptionsDto {
   @Matches(IDS)
   chains?: string;
 
+  // Unas sucursales en particular: valen aunque queden lejos
+  @IsOptional()
+  @Matches(IDS)
+  stores?: string;
+
   // Solo locales cerca, o solo tiendas online
   @IsOptional()
   @IsIn(['near', 'online'])
@@ -160,6 +165,24 @@ export class AdvancedSearchDto extends SearchOptionsDto {
   @Min(1)
   @Max(70)
   page: number = 1;
+}
+
+// Las sucursales de cerca, o las que coinciden con una dirección
+export class BranchesDto extends PlaceDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(60)
+  search?: string;
+
+  @IsOptional()
+  @Matches(IDS)
+  chains?: string;
+
+  // Unas en particular, para saber cómo se llaman
+  @IsOptional()
+  @Matches(IDS)
+  ids?: string;
 }
 
 export class ProductListDto extends PlaceDto {

@@ -1,4 +1,5 @@
 import {
+  branchName,
   formatAddress,
   formatContent,
   formatDistance,
@@ -105,5 +106,16 @@ describe('direcciones', () => {
 
   it('sin datos, nada', () => {
     expect(formatAddress(null, ' ')).toBeNull();
+  });
+});
+
+describe('sucursales', () => {
+  it.each([
+    ['CL ROJAS 243', 'Día, Rojas 243'],
+    ['CL 50 1234', 'Día, Calle 50 1234'],
+    ['AV RIVADAVIA 5375', 'Día, Av Rivadavia 5375'],
+    ['', 'Día'],
+  ])('%s', (address, expected) => {
+    expect(branchName('Día', address)).toBe(expected);
   });
 });

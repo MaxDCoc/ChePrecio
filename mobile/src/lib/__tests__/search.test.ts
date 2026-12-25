@@ -18,6 +18,7 @@ describe('búsqueda avanzada', () => {
       department: 'frescos' as const,
       brands: [3, 9],
       chains: [1, 2],
+      stores: [77],
       where: 'near' as const,
       onlyOffers: true,
       max: 250_000,
@@ -26,7 +27,8 @@ describe('búsqueda avanzada', () => {
     const address = toAddress(filters);
     expect(address).toMatchObject({ marcas: '3,9', hasta: '2500' });
     expect(readFilters(address)).toEqual(filters);
-    expect(countFilters(filters)).toBe(6);
+    expect(countFilters(filters)).toBe(7);
+    expect(toParams(filters).stores).toBe('77');
   });
 
   it('una dirección mal escrita no rompe nada', () => {

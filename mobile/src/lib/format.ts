@@ -77,6 +77,9 @@ export function formatAddress(
   locality: string | null,
 ): string | null {
   const street = titleCase(address ?? '')
+    // Algunas cadenas escriben "calle" así: "CL ROJAS 243"
+    .replace(/^Cl (?=\d)/, 'Calle ')
+    .replace(/^Cl /, '')
     .replace(/\s*\([^)]*\)/g, '')
     .replace(/(\d+)(\/\d+)+/, '$1')
     .replace(/\b(\d+) \1\b/, '$1');
@@ -84,6 +87,10 @@ export function formatAddress(
   const parts = [street, CABA.test(town) ? 'CABA' : town].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : null;
 }
+
+// "Día, Rojas 243"
+export const branchName = (chain: string, address: string) =>
+  [chain, formatAddress(address, null)].filter(Boolean).join(', ');
 
 const titleCase = (text: string) =>
   text

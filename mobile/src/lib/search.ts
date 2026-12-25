@@ -11,6 +11,8 @@ export interface Filters {
   brands: number[];
   // Las cadenas de los locales elegidos
   chains: number[];
+  // Unas sucursales en particular: mandan sobre el local y la distancia
+  stores: number[];
   where: 'near' | 'online' | null;
   onlyOffers: boolean;
   // En centavos
@@ -25,6 +27,7 @@ export const NO_FILTERS: Filters = {
   categories: [],
   brands: [],
   chains: [],
+  stores: [],
   where: null,
   onlyOffers: false,
   min: null,
@@ -38,6 +41,7 @@ export const CLEAR: Partial<Filters> = {
   categories: [],
   brands: [],
   chains: [],
+  stores: [],
   where: null,
   onlyOffers: false,
   min: null,
@@ -80,6 +84,7 @@ export function readFilters(address: Address): Filters {
     categories: ids('categorias'),
     brands: ids('marcas'),
     chains: ids('locales'),
+    stores: ids('sucursales'),
     where: where === 'cerca' ? 'near' : where === 'online' ? 'online' : null,
     onlyOffers: read('rebajado') === 'si',
     min: pesos('desde'),
@@ -99,6 +104,7 @@ export function toAddress(filters: Filters) {
     categorias: list(filters.categories),
     marcas: list(filters.brands),
     locales: list(filters.chains),
+    sucursales: list(filters.stores),
     donde:
       filters.where === 'near'
         ? 'cerca'
@@ -121,6 +127,7 @@ export function toParams(filters: Filters) {
     categories: list(filters.categories),
     brands: list(filters.brands),
     chains: list(filters.chains),
+    stores: list(filters.stores),
     where: filters.where ?? undefined,
     offers: filters.onlyOffers ? 'yes' : undefined,
     min: filters.min ?? undefined,
@@ -137,6 +144,7 @@ export const countFilters = (filters: Filters) =>
   Number(filters.categories.length > 0) +
   Number(filters.brands.length > 0) +
   Number(filters.chains.length > 0) +
+  Number(filters.stores.length > 0) +
   Number(filters.where !== null) +
   Number(filters.onlyOffers) +
   Number(hasPrice(filters));

@@ -128,23 +128,33 @@ export const PRODUCT_BY_CODE = `${PRODUCT_DETAIL}
   JOIN product_codes pc ON pc.product_id = p.id
   WHERE pc.code = $1 AND pc.chain_id IS NULL`;
 
+// Vacía si no se sabe dónde queda la sucursal o desde dónde se mira
+const distanceFrom = (lat: string, lng: string) => `
+    CASE WHEN lat IS NOT NULL AND ${lat}::float8 IS NOT NULL THEN
+      6371 * acos(least(1, sin(radians(${lat}::float8)) * sin(radians(lat))
+        + cos(radians(${lat}::float8)) * cos(radians(lat))
+          * cos(radians(lng - ${lng}::float8)))) END`;
+const storesFrom = (distance: string) => `
+  SELECT id, chain_id, address, locality, is_online,
+    CASE WHEN NOT is_online THEN lat END AS lat,
+    CASE WHEN NOT is_online THEN lng END AS lng,
+    CASE WHEN NOT is_online THEN ${distance} END AS km
+  FROM stores`;
+
+// Unas sucursales en particular, aunque queden lejos
+export const chosenStores = (lat: string, lng: string, ids: string) =>
+  `${storesFrom(distanceFrom(lat, lng))} WHERE id = ANY (${ids}::int[])`;
+
 // Las sucursales cercanas y las tiendas online que entregan ahí. "lat" y
 // "lng", o vacías; "km": hasta qué distancia. Las provincias de algunas
 // sucursales vienen mal: vale solo la posición. Primero recorta un cuadrado,
 // que usa el índice.
 export const nearbyStores = (lat: string, lng: string, km: string) => {
-  const distance = `
-    6371 * acos(least(1, sin(radians(${lat}::float8)) * sin(radians(lat))
-      + cos(radians(${lat}::float8)) * cos(radians(lat))
-        * cos(radians(lng - ${lng}::float8))))`;
+  const distance = distanceFrom(lat, lng);
   const north = `${km}::float8 / 111.0`;
   const east = `${km}::float8 / (111.0 * cos(radians(${lat}::float8)))`;
   return `
-  SELECT id, chain_id, address, locality, is_online,
-    CASE WHEN NOT is_online THEN lat END AS lat,
-    CASE WHEN NOT is_online THEN lng END AS lng,
-    CASE WHEN NOT is_online THEN ${distance} END AS km
-  FROM stores
+  ${storesFrom(distance)}
   WHERE (is_online AND (delivery_km IS NULL OR ${lat}::float8 IS NULL
       OR ${distance} <= delivery_km))
     OR (NOT is_online
@@ -278,6 +288,28 @@ export const CHAINS = `
   FROM chains h JOIN stores s ON s.chain_id = h.id
   LEFT JOIN nearby n ON n.id = s.id
   GROUP BY h.id ORDER BY h.id`;
+
+// Las sucursales para elegir, primero las más cercanas. $1 y $2: latitud y
+// longitud, o vacías; $3: kilómetros; $4: cadenas; $5: palabras de la
+// dirección, que se buscan en todo el país; $6: unas en particular. Lo que no se
+// usa va vacío.
+export const BRANCHES = `
+  SELECT n.id, h.name AS chain, n.address, n.locality,
+    round(n.km::numeric, 1)::float8 AS km
+  FROM (
+    SELECT *, ${distanceFrom('$1', '$2')} AS km
+    FROM stores WHERE NOT is_online AND address IS NOT NULL
+  ) n
+  JOIN chains h ON h.id = n.chain_id
+  WHERE CASE
+    WHEN $6::int[] IS NOT NULL THEN n.id = ANY ($6::int[])
+    WHEN n.chain_id <> ALL ($4::int[]) THEN false
+    WHEN $5::text[] IS NOT NULL THEN
+      ' ' || search_text(concat_ws(' ', h.name, n.name, n.address, n.locality,
+        CASE WHEN n.province = 'AR-C' THEN 'caba' END)) LIKE ALL ($5::text[])
+    WHEN $1::float8 IS NULL THEN $4::int[] IS NOT NULL
+    ELSE n.km <= $3::float8 END
+  ORDER BY n.km NULLS LAST, h.name, n.address, n.id LIMIT 40`;
 
 // $1: cadenas, o vacío para todas; $2: fecha. Las promos sin cadena valen en "comercios
 // adheridos", sin decir cuáles: no salen. Primero las que son para todos.

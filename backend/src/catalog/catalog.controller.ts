@@ -4,6 +4,7 @@ import {
   AdvancedSearchDto,
   BarcodeDto,
   BasketDto,
+  BranchesDto,
   CategoryIdDto,
   ComparisonDto,
   DealsDto,
@@ -87,6 +88,12 @@ export class CatalogController {
   @Header(...CACHE)
   findShops(@Query() place: PlaceDto) {
     return this.catalog.findShops(place);
+  }
+
+  @Get('branches')
+  @Header(...CACHE)
+  findBranches(@Query() options: BranchesDto) {
+    return this.catalog.findBranches(options);
   }
 
   // Con qué conviene pagar hoy

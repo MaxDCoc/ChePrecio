@@ -134,6 +134,16 @@ export interface ShopBrand {
   isOnline: boolean;
 }
 
+// Una sucursal, para buscar solo en ella
+export interface Branch {
+  id: number;
+  chain: string;
+  address: string;
+  locality: string | null;
+  // Vacío si no se sabe desde dónde se mira
+  km: number | null;
+}
+
 export interface ProductDetail extends Omit<ProductResult, 'cents'> {
   cents: number | null;
   // Lo que sale normalmente: el precio del medio entre todos los lugares

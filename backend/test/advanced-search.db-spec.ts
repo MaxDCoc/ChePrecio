@@ -1,6 +1,9 @@
 // test/advanced-search.db-spec.ts
 import type { DataSource } from 'typeorm';
-import type { AdvancedSearchDto } from '../src/catalog/catalog.dto';
+import type {
+  AdvancedSearchDto,
+  BranchesDto,
+} from '../src/catalog/catalog.dto';
 import { CatalogService } from '../src/catalog/catalog.service';
 import { LiveLookup } from '../src/catalog/live-lookup';
 import { createTestDatabase } from './test-database';
@@ -31,11 +34,14 @@ describe('Búsqueda avanzada', () => {
         (1, 'sancor', 'Sancor'), (2, 'tregar', 'Tregar'), (3, 'drean', 'Drean');
       INSERT INTO chains (id, name) OVERRIDING SYSTEM VALUE VALUES
         (1, 'Vea'), (2, 'Coto'), (3, 'Día');
-      INSERT INTO stores (id, chain_id, name, is_online, lat, lng)
-        OVERRIDING SYSTEM VALUE VALUES
-        (1, 1, 'Vea Centro', false, -34.601, -58.401),
-        (2, 2, 'Coto Digital', true, NULL, NULL),
-        (3, 3, 'Día Córdoba', false, -31.4, -64.2);
+      INSERT INTO stores (id, chain_id, name, address, locality, province,
+          is_online, lat, lng) OVERRIDING SYSTEM VALUE VALUES
+        (1, 1, 'Vea Centro', 'AV ROJAS 243', 'CAPITAL FEDERAL', 'AR-C',
+          false, -34.601, -58.401),
+        (2, 2, 'Coto Digital', NULL, NULL, NULL, true, NULL, NULL),
+        (3, 3, '12 - NUEVA CÓRDOBA', 'Avenida Colón 88', 'Córdoba', 'AR-X',
+          false, -31.4, -64.2),
+        (4, 1, 'Sin dirección', NULL, NULL, NULL, false, NULL, NULL);
       INSERT INTO store_groups (id, fingerprint, store_ids)
         OVERRIDING SYSTEM VALUE VALUES (1, gen_random_uuid(), '{1}'),
         (2, gen_random_uuid(), '{2}'), (3, gen_random_uuid(), '{3}');
@@ -122,6 +128,47 @@ describe('Búsqueda avanzada', () => {
     expect(await names({ ...HERE, where: 'online' })).not.toContain(
       'Alfajor de dulce de leche 50 g',
     );
+  });
+
+  it('busca en una sucursal, aunque quede lejos', async () => {
+    const { items } = await find({ ...HERE, search: 'leche', stores: '3' });
+    expect(items).toMatchObject([
+      { name: 'Leche que solo hay en Córdoba', chain: 'Día', isOnline: false },
+    ]);
+    expect(items[0].km).toBeGreaterThan(600);
+    // La sucursal manda sobre la cadena
+    expect(
+      await names({ ...HERE, search: 'leche', stores: '3', chains: '1' }),
+    ).toEqual(['Leche que solo hay en Córdoba']);
+    // Sin ubicación también se puede, y no se inventa la distancia
+    expect((await find({ search: 'leche', stores: '3' })).items[0].km).toBe(
+      null,
+    );
+  });
+
+  it('encuentra las sucursales de cerca, o por la dirección', async () => {
+    const ids = async (options: Partial<BranchesDto>) =>
+      (await catalog.findBranches({ km: 5, ...options })).map(({ id }) => id);
+    expect(await catalog.findBranches({ ...HERE, km: 5 })).toEqual([
+      {
+        id: 1,
+        chain: 'Vea',
+        address: 'AV ROJAS 243',
+        locality: 'CAPITAL FEDERAL',
+        km: 0.1,
+      },
+    ]);
+    expect(await ids({ ...HERE, chains: '3' })).toEqual([]);
+    expect(await ids({ ...HERE, search: 'avenida colon, cordoba' })).toEqual([
+      3,
+    ]);
+    expect(await ids({ search: 'vea caba' })).toEqual([1]);
+    expect(await ids({ search: 'Rojas 24%' })).toEqual([1]);
+    expect(await ids({ search: 'av.' })).toEqual([]);
+    expect(await ids({ ids: '3,1' })).toEqual([3, 1]);
+    // Sin saber desde dónde se mira, hace falta una cadena
+    expect(await ids({})).toEqual([]);
+    expect(await ids({ chains: '1' })).toEqual([1]);
   });
 
   it('filtra por precio y por lo que está rebajado', async () => {

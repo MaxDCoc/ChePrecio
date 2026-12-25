@@ -7,6 +7,7 @@ import {
   ALL_SIZES,
   type AdvancedSearchDto,
   type BasketDto,
+  type BranchesDto,
   type ComparisonDto,
   type DealsDto,
   type PlaceDto,
@@ -16,6 +17,7 @@ import {
 import * as queries from './catalog.queries';
 import type {
   BasketShop,
+  Branch,
   CategoryKind,
   CategoryResult,
   ComparedConsumable,
@@ -44,7 +46,12 @@ import {
   searchPage,
   type WantedProducts,
 } from './search.queries';
-import { readBarcode, toSearchTerms, toSearchWords } from './search-text';
+import {
+  readBarcode,
+  toAddressWords,
+  toSearchTerms,
+  toSearchWords,
+} from './search-text';
 import { issuerKind, type IssuerRow, removeRepeated } from './promotions';
 import { type ChainRow, groupByBrand } from './shops';
 import { findSizeRule } from './sizes';
@@ -118,6 +125,7 @@ export class CatalogService {
       lng: options.lng ?? null,
       km: options.km,
       chainIds: toIds(options.chains),
+      storeIds: toIds(options.stores),
       where: options.where ?? null,
       onlyOffers: options.offers === 'yes',
       min: options.min ?? null,
@@ -260,6 +268,22 @@ export class CatalogService {
     return groupByBrand(
       await this.db.query<ChainRow[]>(queries.CHAINS, toParams(place)),
     );
+  }
+
+  async findBranches({
+    search,
+    chains,
+    ids,
+    ...place
+  }: BranchesDto): Promise<Branch[]> {
+    const words = search === undefined ? null : toAddressWords(search);
+    if (words?.length === 0) return [];
+    return this.db.query<Branch[]>(queries.BRANCHES, [
+      ...toParams(place),
+      chains?.split(',') ?? null,
+      words?.map((word) => `% ${word}%`) ?? null,
+      ids?.split(',') ?? null,
+    ]);
   }
 
   async findPromotions(date = todayInArgentina()): Promise<IssuerPromotions[]> {

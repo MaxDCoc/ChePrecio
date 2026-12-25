@@ -11,6 +11,8 @@ import { Text } from './Text';
 export interface Option<T> {
   id: T;
   label: string;
+  // Un renglón más chico, debajo
+  detail?: string;
   picture?: ReactNode;
 }
 
@@ -24,6 +26,8 @@ interface Props<T> {
   searchLabel?: string;
   // Cuántas se ven antes de tocar "Ver más"
   first?: number;
+  // Qué decir si no hay ninguna
+  empty?: string;
 }
 
 const MANY = 12;
@@ -36,6 +40,7 @@ export function OptionList<T extends string | number>({
   isMulti,
   searchLabel,
   first = Infinity,
+  empty = 'No hay ninguna que se llame así.',
 }: Props<T>) {
   const colors = useColors();
   const isWide = useIsWide();
@@ -60,14 +65,14 @@ export function OptionList<T extends string | number>({
           />
         </View>
       )}
-      {shown.map(({ id, label, picture }) => {
+      {shown.map(({ id, label, detail, picture }) => {
         const isOn = isSelected(id);
         return (
           <Press
             key={id}
             accessibilityRole={isMulti ? 'checkbox' : 'radio'}
             aria-checked={isOn}
-            accessibilityLabel={label}
+            accessibilityLabel={detail ? `${label}, ${detail}` : label}
             depth={0.985}
             style={[
               styles.option,
@@ -80,15 +85,17 @@ export function OptionList<T extends string | number>({
             }}
           >
             {picture}
-            <Text
-              style={[
-                styles.label,
-                isWide && styles.compact,
-                isOn && { fontFamily: fonts.textBold },
-              ]}
-            >
-              {label}
-            </Text>
+            <View style={[styles.label, detail ? styles.twoLines : null]}>
+              <Text
+                style={[
+                  isWide && styles.compact,
+                  isOn && { fontFamily: fonts.textBold },
+                ]}
+              >
+                {label}
+              </Text>
+              {detail && <Text variant="small">{detail}</Text>}
+            </View>
             <Icon
               name={
                 isMulti
@@ -107,7 +114,7 @@ export function OptionList<T extends string | number>({
       })}
       {shown.length === 0 && (
         <Text color="soft" style={styles.none}>
-          No hay ninguna que se llame así.
+          {empty}
         </Text>
       )}
       {!text && options.length > first && (
@@ -138,6 +145,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.s,
   },
   label: { flex: 1 },
+  twoLines: { paddingVertical: 6 },
   compact: { fontSize: 15, lineHeight: 19 },
   none: { paddingVertical: space.m },
   more: {

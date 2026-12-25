@@ -2,11 +2,12 @@ import {
   type InfiniteData,
   useInfiniteQuery,
   type UseInfiniteQueryResult,
+  useQuery,
 } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { foundQuery } from '@/api/queries';
+import { chosenBranchesQuery, foundQuery } from '@/api/queries';
 import type { FoundProduct, SearchPage } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Chips } from '@/components/Chips';
@@ -27,7 +28,7 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { usePlace } from '@/hooks/usePlace';
 import { useRecents } from '@/hooks/useRecents';
 import { DEPARTMENTS } from '@/lib/departments';
-import { formatNumber, plural } from '@/lib/format';
+import { branchName, formatNumber, plural } from '@/lib/format';
 import {
   CLEAR,
   countFilters,
@@ -191,7 +192,11 @@ function Results({
           {plural(total, 'producto', 'productos')}
           {isPartial && ', entre los más vendidos'}
         </Text>
-        <PlaceLine />
+        {filters.stores.length > 0 ? (
+          <OnlyIn stores={filters.stores} />
+        ) : (
+          <PlaceLine />
+        )}
       </View>
       <Grid
         items={items}
@@ -223,6 +228,20 @@ function Results({
         )
       )}
     </View>
+  );
+}
+
+// Con sucursales elegidas ya no importa qué hay cerca: se dice dónde se busca
+function OnlyIn({ stores }: { stores: number[] }) {
+  const { data = [] } = useQuery(chosenBranchesQuery(stores, usePlace()));
+  const [only] = data;
+  return (
+    <Text variant="small">
+      Solo en{' '}
+      {stores.length === 1 && only
+        ? branchName(only.chain, only.address)
+        : plural(stores.length, 'sucursal', 'sucursales')}
+    </Text>
   );
 }
 

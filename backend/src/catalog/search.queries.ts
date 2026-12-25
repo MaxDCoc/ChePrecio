@@ -1,6 +1,7 @@
 // Las consultas de la búsqueda avanzada: qué hay, a cuánto cerca, y con qué se
 // puede seguir filtrando.
 import {
+  chosenStores,
   LOOKS_RIGHT,
   matchText,
   nearbyStores,
@@ -52,6 +53,9 @@ export interface WantedPrices {
   lng: number | null;
   km: number;
   chainIds: number[];
+  // Unas sucursales en particular. Si hay, no importan la distancia ni la
+  // cadena.
+  storeIds: number[];
   where: 'near' | 'online' | null;
   onlyOffers: boolean;
   min: number | null;
@@ -88,16 +92,31 @@ export function searchPage(wanted: WantedProducts, prices: WantedPrices) {
     where.push(`p.brand_id = ANY ($${add(wanted.brandIds)}::int[])`);
   }
 
-  const [lat, lng, km] = [prices.lat, prices.lng, prices.km].map(
-    (value) => `$${add(value)}`,
-  );
-  const stores = [`(n.is_online OR n.km <= ${km}::float8)`];
-  if (prices.where) {
-    stores.push(prices.where === 'online' ? 'n.is_online' : 'NOT n.is_online');
-  }
-  if (prices.chainIds.length > 0) {
-    stores.push(`n.chain_id = ANY ($${add(prices.chainIds)}::int[])`);
-  }
+  const lat = `$${add(prices.lat)}`;
+  const lng = `$${add(prices.lng)}`;
+  const wantedStores = () => {
+    if (prices.storeIds.length > 0) {
+      return chosenStores(lat, lng, `$${add(prices.storeIds)}`);
+    }
+    const km = `$${add(prices.km)}`;
+    const stores = [`(n.is_online OR n.km <= ${km}::float8)`];
+    if (prices.where) {
+      stores.push(
+        prices.where === 'online' ? 'n.is_online' : 'NOT n.is_online',
+      );
+    }
+    if (prices.chainIds.length > 0) {
+      stores.push(`n.chain_id = ANY ($${add(prices.chainIds)}::int[])`);
+    }
+    // De cada cadena, las sucursales más cercanas
+    return `
+    SELECT * FROM (
+      SELECT n.*, row_number() OVER (
+        PARTITION BY n.chain_id, n.is_online ORDER BY n.km, n.id) AS turn
+      FROM (${nearbyStores(lat, lng, km)}) n
+      WHERE ${stores.join(' AND ')}
+    ) closest WHERE turn <= ${BRANCHES}`;
+  };
 
   const chosen: string[] = [];
   if (prices.onlyOffers) chosen.push('discount > 0');
@@ -109,13 +128,7 @@ export function searchPage(wanted: WantedProducts, prices: WantedPrices) {
   const query: Query = {
     params,
     sql: `
-  WITH nearby AS MATERIALIZED (
-    SELECT * FROM (
-      SELECT n.*, row_number() OVER (
-        PARTITION BY n.chain_id, n.is_online ORDER BY n.km, n.id) AS turn
-      FROM (${nearbyStores(lat, lng, km)}) n
-      WHERE ${stores.join(' AND ')}
-    ) closest WHERE turn <= ${BRANCHES}
+  WITH nearby AS MATERIALIZED (${wantedStores()}
   ), nearby_groups AS MATERIALIZED (
     SELECT id FROM store_groups
     WHERE store_ids && ARRAY(SELECT id FROM nearby)

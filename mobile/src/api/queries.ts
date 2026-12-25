@@ -9,6 +9,7 @@ import { type Filters, toParams } from '@/lib/search';
 import { ApiError, get } from './client';
 import type {
   BasketShop,
+  Branch,
   CategoryResult,
   Comparison,
   Deal,
@@ -136,6 +137,38 @@ export const searchOptionsQuery = (filters: Filters) => {
     placeholderData: keepPreviousData,
   });
 };
+
+// Las sucursales de cerca, o las que están en la calle que se escribió
+export const branchesQuery = (
+  place: Place,
+  chainIds: number[],
+  search?: string,
+) => {
+  const params = {
+    ...near(place),
+    chains: chainIds.join(',') || undefined,
+    search,
+  };
+  return queryOptions({
+    queryKey: ['branches', params],
+    queryFn: ({ signal }) => get<Branch[]>('/branches', params, signal),
+    placeholderData: keepPreviousData,
+  });
+};
+
+// Las que ya se eligieron, para saber cómo se llaman
+export const chosenBranchesQuery = (ids: number[], place: Place) =>
+  queryOptions({
+    queryKey: ['chosen-branches', ids, near(place)],
+    queryFn: ({ signal }) =>
+      get<Branch[]>(
+        '/branches',
+        { ...near(place), ids: ids.join(',') },
+        signal,
+      ),
+    enabled: ids.length > 0,
+    placeholderData: keepPreviousData,
+  });
 
 // Lo más rebajado, cerca y online. Con "chainIds", solo en esos locales.
 // Los rubros elegidos van primero.

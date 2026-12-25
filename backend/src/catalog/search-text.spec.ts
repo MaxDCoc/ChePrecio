@@ -1,5 +1,16 @@
 // src/catalog/search-text.spec.ts
-import { readBarcode, toSearchTerms } from './search-text';
+import { readBarcode, toAddressWords, toSearchTerms } from './search-text';
+
+describe('toAddressWords', () => {
+  it.each([
+    ['Av. Rivadavia 5375', ['rivadavia', '5375']],
+    ['avenida colón, córdoba', ['colon', 'cordoba']],
+    ['calle 50', ['50']],
+    ['  ', []],
+  ])('"%s"', (text, expected) => {
+    expect(toAddressWords(text)).toEqual(expected);
+  });
+});
 
 describe('toSearchTerms', () => {
   it.each([

@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { searchOptionsQuery } from '@/api/queries';
+import { chosenBranchesQuery, searchOptionsQuery } from '@/api/queries';
 import type { SearchPage, ShopBrand } from '@/api/types';
 import { usePlace } from '@/hooks/usePlace';
 import { useShops } from '@/hooks/useShops';
 import { DEPARTMENTS, departmentName } from '@/lib/departments';
-import { plural, tidy } from '@/lib/format';
+import { branchName, plural, tidy } from '@/lib/format';
 import {
   CLEAR,
   countFilters,
@@ -19,6 +19,7 @@ import {
   toggleAll,
 } from '@/lib/search';
 import { fonts, radius, space, themed, useColors } from '@/theme';
+import { BranchFilter } from './BranchFilter';
 import { BrandLogo } from './BrandLogo';
 import { Button } from './Button';
 import { Icon } from './Icon';
@@ -35,7 +36,14 @@ interface Props {
 }
 
 type GroupId =
-  'sort' | 'where' | 'department' | 'categories' | 'brands' | 'shops' | 'price';
+  | 'sort'
+  | 'where'
+  | 'department'
+  | 'categories'
+  | 'brands'
+  | 'shops'
+  | 'stores'
+  | 'price';
 
 const TITLES: Record<GroupId, string> = {
   sort: 'Ordenar por',
@@ -44,6 +52,7 @@ const TITLES: Record<GroupId, string> = {
   categories: 'Categoría',
   brands: 'Marca',
   shops: 'Local',
+  stores: 'Sucursal',
   price: 'Precio',
 };
 
@@ -52,7 +61,10 @@ const TITLES: Record<GroupId, string> = {
 function useGroups({ filters, onChange, marks }: Props, first?: number) {
   const { data } = useQuery(searchOptionsQuery(filters));
   const { here = [] } = useShops();
-  const hasPlace = usePlace().point !== null;
+  const place = usePlace();
+  const { data: branches = [] } = useQuery(
+    chosenBranchesQuery(filters.stores, place),
+  );
   const isChosen = (shop: ShopBrand) =>
     shop.chainIds.every((id) => filters.chains.includes(id));
   const departments = DEPARTMENTS.filter(
@@ -68,7 +80,7 @@ function useGroups({ filters, onChange, marks }: Props, first?: number) {
       />
     ),
     // Sin ubicación, solo hay tiendas online
-    where: hasPlace && (
+    where: place.point !== null && (
       <Segmented
         label={TITLES.where}
         options={[
@@ -77,7 +89,13 @@ function useGroups({ filters, onChange, marks }: Props, first?: number) {
           { id: 'online', label: 'Online' },
         ]}
         selected={filters.where ?? 'all'}
-        onSelect={(id) => onChange({ where: id === 'all' ? null : id })}
+        onSelect={(id) =>
+          onChange({
+            where: id === 'all' ? null : id,
+            // Una sucursal elegida manda: si queda, esto no haría nada
+            stores: [],
+          })
+        }
       />
     ),
     department: departments.length > 0 && (
@@ -139,11 +157,15 @@ function useGroups({ filters, onChange, marks }: Props, first?: number) {
         onToggle={(name) => {
           const shop = here.find((one) => one.name === name);
           if (shop) {
-            onChange({ chains: toggleAll(filters.chains, shop.chainIds) });
+            onChange({
+              chains: toggleAll(filters.chains, shop.chainIds),
+              stores: [],
+            });
           }
         }}
       />
     ),
+    stores: <BranchFilter {...{ filters, onChange, first }} />,
     price: <PriceFilter {...{ filters, onChange, marks }} />,
   };
 
@@ -166,6 +188,13 @@ function useGroups({ filters, onChange, marks }: Props, first?: number) {
       'marcas',
     ),
     shops: summarize(chosenShops, chosenShops.length, 'locales'),
+    stores: summarize(
+      branches
+        .filter(({ id }) => filters.stores.includes(id))
+        .map(({ chain, address }) => branchName(chain, address)),
+      filters.stores.length,
+      'sucursales',
+    ),
     price: hasPrice(filters) ? describePrice(filters) : undefined,
     where:
       filters.where === 'near'
@@ -179,13 +208,18 @@ function useGroups({ filters, onChange, marks }: Props, first?: number) {
 
 // "Sancor", "3 marcas"
 const summarize = (names: string[], count: number, many: string) =>
-  count === 0 ? undefined : count === 1 ? names[0] : `${count} ${many}`;
+  count === 0
+    ? undefined
+    : count === 1 && names.length === 1
+      ? names[0]
+      : `${count} ${many}`;
 
 const BAR = [
   'department',
   'categories',
   'brands',
   'shops',
+  'stores',
   'price',
   'where',
 ] as const;
@@ -274,6 +308,7 @@ const SIDE = [
   'categories',
   'brands',
   'shops',
+  'stores',
 ] as const;
 
 // En la compu: todos los filtros a la vista, al costado

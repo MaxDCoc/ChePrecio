@@ -29,6 +29,15 @@ export function toSearchWords(text: string): string[] {
     .map(escapeLike);
 }
 
+const STREET = /^(av|avda|avenida|calle|cl)$/;
+
+// Las palabras de una dirección: "Av. Rojas, 243" es "rojas" y "243". Cada
+// cadena escribe "avenida" a su manera.
+export const toAddressWords = (text: string) =>
+  toSearchWords(text.replace(/[^\p{L}\p{N}]+/gu, ' ')).filter(
+    (word) => !STREET.test(word),
+  );
+
 const PATTERNS = SYNONYMS.map(([typed, names]) => ({
   typed: new RegExp(`(?:${typed.source})(?= |$)`, 'y'),
   names: names.map(escapeLike),
