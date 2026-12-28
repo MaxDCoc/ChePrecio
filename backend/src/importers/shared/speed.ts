@@ -1,5 +1,5 @@
 // src/importers/shared/speed.ts
-import type { Database } from './database';
+import { type Database, select } from './database';
 import { removeOldHistory, removeUnusedGroups } from './prices';
 
 // Lo que leen la búsqueda y el inicio: unos 200 MB, casi toda la memoria de la
@@ -32,6 +32,27 @@ export async function makeRoom(db: Database, today: string): Promise<void> {
   await removeOldHistory(db, today);
   await removeUnusedGroups(db);
   await tidyPrices(db);
+}
+
+// Rearma los índices de los precios. Con los cambios de cada día les quedan
+// huecos y llegan a ocupar el doble. CONCURRENTLY deja usar la app mientras
+// tanto, pero si se corta deja un índice a medias, que acá se borra.
+export async function shrinkIndexes(db: Database): Promise<void> {
+  // Los más chicos primero: dejan lugar para los más grandes
+  const indexes = await select<{ name: string }>(
+    db,
+    `SELECT indexrelid::regclass::text AS name FROM pg_index
+     WHERE indrelid IN ('prices'::regclass, 'store_groups'::regclass)
+     ORDER BY pg_relation_size(indexrelid)`,
+  );
+  for (const { name } of indexes) {
+    const isUnfinished = /_cc(new|old)\d*$/.test(name);
+    await db.query(
+      isUnfinished
+        ? `DROP INDEX ${name}`
+        : `REINDEX INDEX CONCURRENTLY ${name}`,
+    );
+  }
 }
 
 // Deja en memoria lo que usa la búsqueda. Si no, la primera persona que busca

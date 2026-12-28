@@ -1,7 +1,7 @@
 import { DataSource } from 'typeorm';
 import type { OnlineOffer } from '../src/importers/online/offer';
 import { saveOnlineStore } from '../src/importers/online/online-importer';
-import { makeRoom } from '../src/importers/shared/speed';
+import { makeRoom, shrinkIndexes } from '../src/importers/shared/speed';
 import { createTestDatabase } from './test-database';
 
 const NALDO = { name: 'Naldo', chain: 'Naldo', url: 'https://naldo' };
@@ -307,5 +307,31 @@ describe('Importador de tiendas online', () => {
     await makeRoom(db, '2026-12-24');
     expect(await prices()).toMatchObject([{ cents: 1200, to: null }]);
     expect(await db.query('SELECT 1 FROM store_groups')).toHaveLength(1);
+  });
+
+  it('achica los índices con huecos y borra los que quedaron a medias', async () => {
+    const indexes = () =>
+      db.query<{ name: string; size: number }[]>(
+        `SELECT indexrelid::regclass::text AS name,
+           pg_relation_size(indexrelid)::int AS size
+         FROM pg_index WHERE indrelid = 'store_groups'::regclass ORDER BY 1`,
+      );
+    const names = (await indexes()).map(({ name }) => name);
+    await db.query(
+      `INSERT INTO store_groups (fingerprint, store_ids)
+       SELECT gen_random_uuid(), ARRAY[n] FROM generate_series(1, 5000) n`,
+    );
+    await db.query('CREATE INDEX store_groups_pkey_ccnew ON store_groups (id)');
+    await makeRoom(db, '2026-12-23');
+    const before = await indexes();
+
+    await shrinkIndexes(db);
+    const after = await indexes();
+    expect(after.map(({ name }) => name)).toEqual(names);
+    for (const { name, size } of after) {
+      expect(size).toBeLessThan(
+        before.find((index) => index.name === name)?.size ?? 0,
+      );
+    }
   });
 });

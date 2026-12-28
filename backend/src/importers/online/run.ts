@@ -5,7 +5,12 @@ import { parseArgs } from 'util';
 import { removeUnusedGroups } from '../shared/prices';
 import { runImporter } from '../shared/run-importer';
 import { refreshDeals } from '../shared/deals';
-import { makeRoom, tidyPrices, warmSearch } from '../shared/speed';
+import {
+  makeRoom,
+  shrinkIndexes,
+  tidyPrices,
+  warmSearch,
+} from '../shared/speed';
 import { refreshSummaries } from '../shared/summaries';
 import { fetchStores } from './fetch-stores';
 import { recordFailure, saveOnlineStore } from './online-importer';
@@ -39,5 +44,6 @@ runImporter(async (db, args) => {
   await refreshSummaries(db);
   await refreshDeals(db);
   await tidyPrices(db);
+  await shrinkIndexes(db);
   await warmSearch(db);
 });
