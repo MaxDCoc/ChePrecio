@@ -1,8 +1,8 @@
 // src/monitor/database-status.ts
 import { type Database, select } from '../importers/shared/database';
 
-// El plan gratis de Supabase da 500 MB: si se pasa, la base queda de solo
-// lectura. Se avisa antes.
+// El plan gratis de Supabase da 500 MB. Si el promedio del mes se pasa, puede
+// cortarle el servicio a la app. Se avisa antes.
 const WARN_AT_MB = 450;
 
 // Los precios se cargan todos los días y las promos cambian menos. Si pasa

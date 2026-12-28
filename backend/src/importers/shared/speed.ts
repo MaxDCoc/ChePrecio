@@ -1,5 +1,6 @@
 // src/importers/shared/speed.ts
 import type { Database } from './database';
+import { removeOldHistory, removeUnusedGroups } from './prices';
 
 // Lo que leen la búsqueda y el inicio: unos 200 MB, casi toda la memoria de la
 // base. Lo que entra primero es lo primero que se saca si falta lugar, así que
@@ -22,7 +23,15 @@ const SEARCHED = [
 // Ordena los precios después de una carga. Sin esto, el índice tiene que
 // confirmar en la tabla cada precio que cambió. No va en una transacción.
 export async function tidyPrices(db: Database): Promise<void> {
-  await db.query('VACUUM (ANALYZE) prices');
+  await db.query('VACUUM (ANALYZE) prices, store_groups');
+}
+
+// Hace lugar antes de una carga: lo nuevo ocupa el espacio de lo viejo. Si se
+// borrara después, la base crecería de más, y el plan gratis es de 500 MB.
+export async function makeRoom(db: Database, today: string): Promise<void> {
+  await removeOldHistory(db, today);
+  await removeUnusedGroups(db);
+  await tidyPrices(db);
 }
 
 // Deja en memoria lo que usa la búsqueda. Si no, la primera persona que busca

@@ -6,6 +6,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { DataSource } from 'typeorm';
 import { runImporter } from '../shared/run-importer';
+import { makeRoom } from '../shared/speed';
 import { downloadLatestSepa } from './latest-file';
 import { type ChainResult, importSepa } from './sepa-importer';
 
@@ -21,6 +22,7 @@ function print(result: ChainResult) {
 
 async function load(db: DataSource, path: string) {
   console.log(path);
+  await makeRoom(db, new Date().toISOString().slice(0, 10));
   const results = await importSepa(db, path, print);
   if (results.some((result) => result.status === 'failed')) {
     process.exitCode = 1;

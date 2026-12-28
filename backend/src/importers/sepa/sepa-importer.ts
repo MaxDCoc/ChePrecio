@@ -2,14 +2,10 @@
 import type { DataSource } from 'typeorm';
 import { findContent } from '../shared/content';
 import { findSourceId, select, sendRows } from '../shared/database';
-import {
-  removeOldHistory,
-  removeUnusedGroups,
-  replaceChainPrices,
-} from '../shared/prices';
+import { replaceChainPrices } from '../shared/prices';
 import { saveProducts } from '../shared/products';
 import { refreshDeals } from '../shared/deals';
-import { tidyPrices, warmSearch } from '../shared/speed';
+import { makeRoom, tidyPrices, warmSearch } from '../shared/speed';
 import { refreshSummaries } from '../shared/summaries';
 import { PriceCollector } from './price-collector';
 import { chainName, importOrder } from './sepa-chains';
@@ -70,23 +66,15 @@ export async function importSepa(
     const results: ChainResult[] = [];
     for (const { entry, fileDate } of files) {
       const inner = await openZip(await zip.readAll(entry));
-      for (const result of await importComercio(
-        db,
-        inner,
-        sourceId,
-        fileDate,
-      )) {
-        results.push(result);
-        onResult(result);
-      }
+      const loaded = await importComercio(db, inner, sourceId, fileDate);
       inner.close();
+      results.push(...loaded);
+      loaded.forEach(onResult);
+      // Cada cadena deja lugar para la que sigue
+      if (loaded.some((result) => result.status === 'ok')) {
+        await makeRoom(db, fileDate);
+      }
     }
-    const dates = results
-      .filter((result) => result.status === 'ok')
-      .map((result) => result.dataDate)
-      .sort();
-    if (dates.length > 0) await removeOldHistory(db, dates[dates.length - 1]);
-    await removeUnusedGroups(db);
     await refreshSummaries(db);
     await refreshDeals(db);
     await tidyPrices(db);

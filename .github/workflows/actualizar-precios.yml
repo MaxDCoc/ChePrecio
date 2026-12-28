@@ -2,9 +2,10 @@
 name: Actualizar precios
 
 # Carga todos los días los precios y las promos nuevas. Cada fuente va por
-# separado: si una falla, las demás se cargan igual, el pipeline queda en rojo
-# y GitHub manda un mail. Los precios que ya estaban no se pierden.
-# Unas horas después hay un segundo intento, que repite solo lo que falló.
+# separado: si una falla, las demás se cargan igual y los precios que ya estaban
+# no se pierden. Unas horas después hay un segundo intento, que repite solo lo que
+# falló: si vuelve a fallar, el pipeline queda en rojo y GitHub manda un mail.
+# Casi siempre es que el sitio está caído, y al otro día se carga solo.
 on:
   schedule:
     - cron: '40 20 * * *'    # 17:40 de Argentina: el SEPA publica a las 16:20
@@ -47,7 +48,9 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      # continue-on-error: si un sitio no contesta, el segundo intento lo repite
       - name: Precios por sucursal (SEPA)
+        continue-on-error: true
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run import:sepa
@@ -55,6 +58,7 @@ jobs:
       # Frávega y MODO no aceptan pedidos desde los servidores de GitHub:
       # se cargan desde una computadora
       - name: Tiendas online
+        continue-on-error: true
         if: ${{ !cancelled() }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -62,12 +66,14 @@ jobs:
         run: npm run import:online -- --sin "Frávega"
 
       - name: Promos de Carrefour y Changomás
+        continue-on-error: true
         if: ${{ !cancelled() }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npm run import:store-promos
 
       - name: Promos de Cuenta DNI
+        continue-on-error: true
         if: ${{ !cancelled() }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

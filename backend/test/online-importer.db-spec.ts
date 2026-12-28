@@ -1,7 +1,7 @@
 import { DataSource } from 'typeorm';
 import type { OnlineOffer } from '../src/importers/online/offer';
 import { saveOnlineStore } from '../src/importers/online/online-importer';
-import { removeOldHistory } from '../src/importers/shared/prices';
+import { makeRoom } from '../src/importers/shared/speed';
 import { createTestDatabase } from './test-database';
 
 const NALDO = { name: 'Naldo', chain: 'Naldo', url: 'https://naldo' };
@@ -291,7 +291,7 @@ describe('Importador de tiendas online', () => {
     ]);
   });
 
-  it('el historial se guarda tres días y lo vigente no se borra', async () => {
+  it('hacer lugar borra el historial de más de tres días, no lo vigente', async () => {
     await saveOnlineStore(db, NALDO, [offer()], '2026-12-20');
     await saveOnlineStore(
       db,
@@ -299,9 +299,13 @@ describe('Importador de tiendas online', () => {
       [offer({ listCents: 1200 })],
       '2026-12-21',
     );
-    await removeOldHistory(db, '2026-12-23');
+    const unused = `INSERT INTO store_groups (fingerprint, store_ids)
+      VALUES (gen_random_uuid(), '{999}')`;
+    await db.query(unused);
+    await makeRoom(db, '2026-12-23');
     expect(await prices()).toHaveLength(2);
-    await removeOldHistory(db, '2026-12-24');
+    await makeRoom(db, '2026-12-24');
     expect(await prices()).toMatchObject([{ cents: 1200, to: null }]);
+    expect(await db.query('SELECT 1 FROM store_groups')).toHaveLength(1);
   });
 });
