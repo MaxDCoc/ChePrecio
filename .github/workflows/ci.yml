@@ -34,11 +34,11 @@ jobs:
       - name: Checkout código
         uses: actions/checkout@v4
 
-      # 2. Instala Node 20 (igual que en tu máquina)
-      - name: Setup Node.js 20
+      # 2. Instala Node 24, el mismo que usa Vercel
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'              # cachea node_modules entre runs
           cache-dependency-path: backend/package-lock.json
 
@@ -78,10 +78,10 @@ jobs:
       - name: Checkout código
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: mobile/package-lock.json
 
