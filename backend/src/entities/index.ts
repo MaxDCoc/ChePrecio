@@ -1,5 +1,6 @@
 // src/entities/index.ts
 import { AppError } from './app-error.entity';
+import { BranchShortage } from './branch-shortage.entity';
 import { Brand } from './brand.entity';
 import { Category } from './category.entity';
 import { Chain } from './chain.entity';
@@ -24,6 +25,7 @@ import { User } from './user.entity';
 import { UserSettings } from './user-settings.entity';
 
 export * from './app-error.entity';
+export * from './branch-shortage.entity';
 export * from './brand.entity';
 export * from './category.entity';
 export * from './chain.entity';
@@ -50,6 +52,7 @@ export * from './user-settings.entity';
 // Lista única: la usan la app, el CLI de migraciones y los scripts
 export const ENTITIES = [
   AppError,
+  BranchShortage,
   Brand,
   Category,
   Chain,

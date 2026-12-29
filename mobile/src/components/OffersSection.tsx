@@ -226,12 +226,15 @@ export function OfferPromos({ data }: { data: ProductOffers | undefined }) {
     [data],
   );
   if (!data || data.offers.length === 0) return null;
+  const hasBranches = data.offers.some((offer) => !offer.isOnline);
   return (
     <View>
       <PromoList promos={promos} offers={data.offers} />
       <Text variant="small" style={styles.source}>
         Precios que publican las cadenas, actualizados una vez por día. Pueden
         cambiar en la caja.
+        {hasBranches &&
+          ' El precio de una sucursal es de ese local: en la web de la cadena puede no estar, o aparecer solo si elegís esa sucursal.'}
       </Text>
     </View>
   );

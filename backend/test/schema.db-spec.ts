@@ -8,6 +8,7 @@ type Row = Record<string, unknown>;
 
 const TABLES = [
   'app_errors',
+  'branch_shortages',
   'brands',
   'categories',
   'chains',

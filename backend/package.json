@@ -30,6 +30,7 @@
     "find:studies": "ts-node src/importers/lifespan/run-studies.ts",
     "import:modo": "ts-node src/importers/modo/run.ts",
     "import:online": "ts-node src/importers/online/run.ts",
+    "import:branches": "ts-node src/importers/branches/run.ts",
     "import:cuenta-dni": "ts-node src/importers/cuenta-dni/run.ts",
     "import:store-promos": "ts-node src/importers/store-promos/run.ts",
     "import:pending": "ts-node src/importers/pending/run.ts",

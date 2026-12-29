@@ -1,5 +1,6 @@
 // src/importers/sepa/sepa-importer.ts
 import type { DataSource } from 'typeorm';
+import { findShortages } from '../branches/branches-importer';
 import { findContent } from '../shared/content';
 import { findSourceId, select, sendRows } from '../shared/database';
 import { replaceChainPrices } from '../shared/prices';
@@ -170,19 +171,27 @@ async function importComercio(
       const rowsRead = collector.banderas.get(chain.bandera)?.rowsRead ?? 0;
       const rowsSaved = variants.reduce((n, v) => n + v.sucursales.length, 0);
 
+      // Hay cadenas que informan precios de cosas que ahí no venden
+      const shortages = await findShortages(db, chain.id);
       await db.transaction(async (tx) => {
         await replaceChainPrices(tx, {
           sourceId,
           chainId: chain.id,
           date: dataDate,
           previousDate: lastDates.get(chain.id) ?? null,
-          prices: variants.map(({ product, sucursales, ...price }) => ({
-            ...price,
-            productId: productIds[product],
-            storeIds: sucursales.map(
-              (id) => storeIds.get(`${chain.bandera}/${id}`) as number,
-            ),
-          })),
+          prices: variants
+            .map(({ product, sucursales, ...price }) => {
+              const productId = productIds[product];
+              const missing = shortages.get(productId);
+              return {
+                ...price,
+                productId,
+                storeIds: sucursales
+                  .map((id) => storeIds.get(`${chain.bandera}/${id}`) as number)
+                  .filter((id) => !missing?.has(id)),
+              };
+            })
+            .filter((price) => price.storeIds.length > 0),
         });
         await tx.query(
           `UPDATE import_runs SET status = 'ok', rows_read = $2,
