@@ -13,7 +13,11 @@ import type { Comparison, ProductDetail, ProductOffers } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ComparisonNotes, perOf, Repairs } from '@/components/ComparisonParts';
-import { ComparisonRow, toItems } from '@/components/ComparisonRow';
+import {
+  type ComparedItem,
+  ComparisonRow,
+  toItems,
+} from '@/components/ComparisonRow';
 import { ExperienceCard } from '@/components/ExperienceCard';
 import { ErrorMessage } from '@/components/Message';
 import { OfferPromos, OffersSection } from '@/components/OffersSection';
@@ -167,6 +171,14 @@ function Facts({ product }: { product: ProductDetail }) {
 
 const SHOWN = 4;
 
+// Solo se dice que convienen si se sabe cuánto duran, o cuánto traen
+function titleOf(top: ComparedItem[]): string {
+  if (top.every((item) => item.cost === null)) return 'Los más baratos';
+  return top.every((item) => item.isKnown)
+    ? 'Los que más convienen'
+    : 'Los más baratos por año';
+}
+
 // Con qué más se puede comparar: los que más convienen y dónde queda este
 function Others({
   product,
@@ -187,7 +199,7 @@ function Others({
     <>
       <View style={styles.others}>
         <Text variant="heading" accessibilityRole="header">
-          Los que más convienen en {data.category.name.toLowerCase()}
+          {`${titleOf(top)} en ${data.category.name.toLowerCase()}`}
         </Text>
         <Card style={styles.list}>
           {shown.map((item) => (

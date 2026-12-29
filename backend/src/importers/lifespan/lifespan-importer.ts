@@ -3,7 +3,12 @@ import { createReadStream } from 'fs';
 import type { DataSource } from 'typeorm';
 import { brandKey } from '../shared/brand';
 import { saveCategories } from '../shared/categories';
-import { findSourceId, recordRun, sendRows } from '../shared/database';
+import {
+  type Database,
+  findSourceId,
+  recordRun,
+  sendRows,
+} from '../shared/database';
 import { saveBrands } from '../shared/products';
 import { DURABILITY_SOURCE, type DurabilityScore } from './durability-index';
 import {
@@ -13,7 +18,7 @@ import {
   weibullMean,
 } from './general-studies';
 import { PROMPT_STUDY } from './prompt-study';
-import { countRepairs } from './repairs';
+import { type BrandAge, countRepairs } from './repairs';
 
 interface Lifespan {
   category: string;
@@ -191,7 +196,7 @@ export async function importRepairs(
   db: DataSource,
   csvPath: string,
 ): Promise<{ rowsRead: number; rowsSaved: number }> {
-  const { counts, rowsRead, lastDate } = await countRepairs(
+  const { counts, ages, rowsRead, lastDate } = await countRepairs(
     createReadStream(csvPath),
   );
   await db.transaction(async (tx) => {
@@ -220,9 +225,63 @@ export async function importRepairs(
         count.repaired,
       ],
     );
+    await saveEstimates(tx, sourceId, ages, Number(lastDate.slice(0, 4)));
     await recordRun(tx, sourceId, lastDate, rowsRead, counts.length);
   });
   return { rowsRead, rowsSaved: counts.length };
+}
+
+// Una marca que se arregla un 20% más vieja no dura un 20% más, sino algo
+// menos: es la relación que hay en las marcas de PROMPT que están en los dos
+const AGE_TO_YEARS = 0.66;
+
+// Cuánto dura cada marca, para las que no están en ningún estudio: lo normal
+// en su categoría, corregido por la edad a la que se lleva a arreglar
+async function saveEstimates(
+  tx: Database,
+  sourceId: number,
+  ages: BrandAge[],
+  year: number,
+): Promise<void> {
+  const categories = await saveCategories(
+    tx,
+    ages.map((age) => age.category),
+    'durable',
+  );
+  const brands = await saveBrands(
+    tx,
+    ages.map((age) => age.brand),
+  );
+  // Cada edición reemplaza a la anterior
+  await tx.query('DELETE FROM lifespans WHERE source_id = $1', [sourceId]);
+  await sendRows(
+    tx,
+    ages,
+    `INSERT INTO lifespans (source_id, category_id, brand_id, years,
+       sample_size, study_year, notes)
+     SELECT ${sourceId}, n.category_id, n.brand_id, round(t.years * n.factor, 1),
+       n.cases, ${year}, 'Estimado por la edad a la que se lleva a arreglar'
+     FROM unnest($1::int[], $2::int[], $3::numeric[], $4::int[])
+       AS n (category_id, brand_id, factor, cases)
+     CROSS JOIN LATERAL (
+       SELECT COALESCE(
+         sum(years * sample_size) FILTER (WHERE brand_id IS NOT NULL)
+           / sum(sample_size) FILTER (WHERE brand_id IS NOT NULL),
+         avg(years)) AS years
+       FROM lifespans l
+       WHERE l.category_id = n.category_id AND l.source_id <> ${sourceId}
+     ) t
+     WHERE t.years IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM lifespans l
+       WHERE l.category_id = n.category_id AND l.brand_id = n.brand_id
+         AND l.source_id <> ${sourceId})`,
+    (age) => [
+      categories.get(age.category),
+      brands.get(brandKey(age.brand)),
+      (age.ratio ** AGE_TO_YEARS).toFixed(4),
+      age.cases,
+    ],
+  );
 }
 
 function today(): string {

@@ -25,6 +25,30 @@ describe('reparaciones', () => {
     expect(lastDate).toBe('2026-03-04');
   });
 
+  it('compara a qué edad se arregla cada marca', async () => {
+    const rows = (category: string, brand: string, age: string) =>
+      Array<string>(30).fill(
+        `1,x,${category},${brand},${age},Fixed,2026-01-02,`,
+      );
+    const { ages } = await countRepairs(
+      Readable.from([
+        [
+          HEADER.replace('brand', 'brand,product_age'),
+          ...rows('Toaster', 'Philips', '12'),
+          ...rows('Toaster', 'Bosch', '4'),
+          // No dicen nada: sin edad, una antigüedad, y electrónica
+          ...rows('Toaster', 'Smeg', ''),
+          ...rows('Toaster', 'Dualit', '60'),
+          ...rows('Mobile', 'Nokia', '12'),
+        ].join('\n'),
+      ]),
+    );
+    expect(ages).toEqual([
+      { category: 'Tostadora', brand: 'Philips', ratio: 1.5, cases: 30 },
+      { category: 'Tostadora', brand: 'Bosch', ratio: 0.5, cases: 30 },
+    ]);
+  });
+
   it('acepta cualquier nombre de marca', async () => {
     const { counts } = await read([
       '1,x,Kettle,Constructor,Fixed,2026-01-02,',

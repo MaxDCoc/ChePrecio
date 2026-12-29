@@ -93,4 +93,41 @@ describe('Importador de duración y reparaciones', () => {
       { brand: 'Philips', cases: 60, repaired: 40 },
     ]);
   });
+
+  it('estima cuánto dura una marca que no está en ningún estudio', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'cheprecio-ords-'));
+    const path = join(folder, 'datos.csv');
+    const rows = (category: string, brand: string, age: number) =>
+      Array<string>(30).fill(`${category},${brand},${age},Fixed,2026-07-31`);
+    await writeFile(
+      path,
+      [
+        'product_category,brand,product_age,repair_status,event_date',
+        ...rows('Toaster', 'Dualit', 12),
+        ...rows('Toaster', 'Bosch', 4),
+        // De estas ya hay un estudio
+        ...rows('Vacuum', 'Miele', 12),
+        ...rows('Vacuum', 'Marca Nueva', 4),
+      ].join('\n'),
+    );
+    await importRepairs(db, path);
+    await importRepairs(db, path);
+    await rm(folder, { recursive: true });
+
+    const saved = await db.query<{ brand: string; ratio: number }[]>(
+      `SELECT b.name AS brand, round(l.years / t.years, 1)::float AS ratio
+       FROM lifespans l JOIN sources s ON s.id = l.source_id
+       JOIN brands b ON b.id = l.brand_id
+       CROSS JOIN LATERAL (SELECT avg(years) AS years FROM lifespans g
+         WHERE g.category_id = l.category_id AND g.brand_id IS NULL) t
+       WHERE s.name = 'Open Repair Alliance' ORDER BY b.name`,
+    );
+    expect(saved.map((row) => row.brand)).toEqual([
+      'Bosch',
+      'Dualit',
+      'Marca Nueva',
+    ]);
+    // 1,5 y 0,5 veces la edad normal
+    expect(saved.slice(0, 2).map((row) => row.ratio)).toEqual([0.6, 1.3]);
+  });
 });

@@ -516,8 +516,10 @@ export const SIZE_GROUPS = `
 
 // Qué conviene de lo que dura: por año de uso. Sin años, solo por precio.
 // $1: categoría; $5: el producto que se mira, o vacío; $6 a $8: la regla de
-// tamaño, o vacías; $9: el grupo de tamaño, o vacío para compararlos todos. Con un producto, trae también el que más conviene entre
-// los que salen la mitad o más: algo de un nivel parecido.
+// tamaño, o vacías; $9: el grupo de tamaño, o vacío para compararlos todos. Trae
+// siempre el primero del que hay datos de su marca. Con un producto, también el
+// que más conviene entre los que salen la mitad o más, algo de un nivel parecido,
+// con datos de su marca y sin ellos.
 // Los años de una marca y los de otra tienen que venir del mismo estudio: si
 // hay datos por marca, las que no tienen usan el promedio de ese estudio.
 // Entre tamaños parecidos, menos del 25% de lo normal es un precio mal cargado
@@ -535,6 +537,7 @@ export const COMPARE_DURABLES = `
     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY cents) AS cents FROM best
   ), by_brand AS (
     SELECT brand_id, avg(years) AS years, sum(sample_size) AS people,
+      bool_and(s.kind <> 'lifespan') AS is_estimate,
       string_agg(s.name, ' + ' ORDER BY s.name) AS sources
     FROM lifespans l JOIN sources s ON s.id = l.source_id
     WHERE l.category_id = $1 AND l.brand_id IS NOT NULL
@@ -542,9 +545,9 @@ export const COMPARE_DURABLES = `
   ), typical AS (
     SELECT COALESCE(
         (SELECT sum(years * COALESCE(people, 1)) / sum(COALESCE(people, 1))
-         FROM by_brand),
+         FROM by_brand WHERE NOT is_estimate),
         avg(l.years)) AS years,
-      COALESCE((SELECT min(sources) FROM by_brand),
+      COALESCE((SELECT min(sources) FROM by_brand WHERE NOT is_estimate),
         string_agg(s.name, ' + ' ORDER BY s.name)) AS sources
     FROM lifespans l JOIN sources s ON s.id = l.source_id
     WHERE l.category_id = $1 AND l.brand_id IS NULL
@@ -554,6 +557,7 @@ export const COMPARE_DURABLES = `
   ), ranked AS (
     SELECT best.*, round(COALESCE(bb.years, t.years), 1) AS years,
       bb.years IS NOT NULL AS is_brand_data,
+      COALESCE(bb.is_estimate, false) AS is_estimate,
       COALESCE(bb.sources, t.sources) AS sources,
       row_number() OVER (ORDER BY
         best.cents / COALESCE(bb.years, t.years, 1), best.id) AS rank,
@@ -573,6 +577,7 @@ export const COMPARE_DURABLES = `
     x.cents::float8 AS cents, h.name AS chain,
     x.category_is_estimated AS "categoryIsEstimated", x.rank::int AS rank,
     x.years::float8 AS years, x.is_brand_data AS "isBrandData",
+    x.is_estimate AS "isEstimate",
     x.sources, round(x.cents / x.years)::float8 AS "centsPerYear",
     sc.score::float8 AS "durabilityScore", x.total::int AS total,
     round(m.cents)::float8 AS typical
@@ -582,10 +587,13 @@ export const COMPARE_DURABLES = `
   LEFT JOIN brands b ON b.id = p.brand_id
   LEFT JOIN chains h ON h.id = x.chain_id
   LEFT JOIN scores sc ON sc.brand_id = p.brand_id
-  WHERE x.rank <= 50 OR x.id = $5::bigint OR x.rank = (
-    SELECT min(near.rank) FROM ranked near
-    JOIN ranked viewed ON viewed.id = $5::bigint
-    WHERE near.cents >= viewed.cents * 0.5)
+  WHERE x.rank <= 50 OR x.id = $5::bigint
+    OR x.rank = (SELECT min(rank) FROM ranked WHERE is_brand_data)
+    OR x.rank IN (
+      SELECT min(near.rank) FROM ranked near
+      JOIN ranked viewed ON viewed.id = $5::bigint
+      WHERE near.cents >= viewed.cents * 0.5
+      GROUP BY near.is_brand_data)
   ORDER BY x.rank`;
 
 // Qué se rompe y cuánto se pudo arreglar. $1: categoría

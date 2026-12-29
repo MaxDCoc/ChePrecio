@@ -76,7 +76,9 @@ interface Cost {
   divider: { label: string; value: string };
   alternative: Alternative | null;
   isDurable: boolean;
+  // ¿Sabemos cuánto dura esta marca? Si no, solo se puede hablar del precio
   isBrandData: boolean;
+  isEstimate: boolean;
 }
 
 // Lo que cuesta usarlo: por kilo, por litro o por año. Se calcula con el precio
@@ -111,35 +113,48 @@ function costOf(
       ),
       isDurable: false,
       isBrandData: true,
+      isEstimate: false,
     };
   }
 
   const current = comparison.items.find((item) => item.id === productId);
   if (!current?.years) return null;
   const cost = cents / current.years;
-  const best = comparison.items.find(
+  const similar = comparison.items.filter(
     (item) => item.centsPerYear !== null && item.cents >= cents * SIMILAR,
   );
-  const isKnown = current.isBrandData || best?.isBrandData;
+  const suggest = (
+    best: (typeof similar)[number] | undefined,
+    describe: (off: string) => string,
+  ) =>
+    alternativeTo(
+      cost,
+      best && { ...best, cost: best.centsPerYear ?? 0 },
+      productId,
+      describe,
+    );
   return {
     cents: cost,
     typicalCents,
     per: 'por año',
     divider: {
-      label: current.isBrandData ? 'Dura' : 'Dura unos',
+      label: current.isBrandData && !current.isEstimate ? 'Dura' : 'Dura unos',
       value: formatYears(current.years),
     },
-    alternative: alternativeTo(
-      cost,
-      best && { ...best, cost: best.centsPerYear ?? 0 },
-      productId,
-      (off) =>
-        isKnown
-          ? `Te conviene más este: ${off} menos por año`
+    // Solo se recomienda una marca de la que se sabe cuánto dura
+    alternative:
+      suggest(
+        similar.find((item) => item.isBrandData),
+        (off) => `Te conviene más este: ${off} menos por año`,
+      ) ??
+      suggest(similar[0], (off) =>
+        current.isBrandData
+          ? `Hay uno ${off} más barato por año, sin datos de su marca`
           : `Hay uno parecido por ${off} menos`,
-    ),
+      ),
     isDurable: true,
     isBrandData: current.isBrandData,
+    isEstimate: current.isEstimate,
   };
 }
 
@@ -201,6 +216,12 @@ export function judge(
       text: 'No hay datos de esta marca: usamos lo que duran en promedio',
     });
   }
+  if (cost?.isEstimate) {
+    reasons.push({
+      level: 'info',
+      text: 'Lo que dura esta marca es una estimación, por la edad a la que se lleva a arreglar',
+    });
+  }
   if (cost && product.category?.isEstimated) {
     reasons.push({
       level: 'info',
@@ -255,6 +276,7 @@ type Answer = Pick<Verdict, 'level' | 'title' | 'summary'>;
 
 // Una sola respuesta para las dos preguntas: si rinde y si está a buen precio
 function answer(value: Level, price: Level, cost: Cost): Answer {
+  if (!cost.isBrandData) return cheapAnswer(value, price);
   const lasts = cost.isDurable ? 'por lo que dura' : 'por lo que trae';
   if (value === 'bad') {
     return {
@@ -295,6 +317,27 @@ function answer(value: Level, price: Level, cost: Cost): Answer {
         ? `Está a buen precio, y ${lasts} sale ${isMore ? 'algo más que' : 'como'} la mayoría.`
         : `Sale ${isMore ? 'algo más que lo normal' : 'lo normal'} ${lasts}.`,
   };
+}
+
+// Sin datos de la marca no se sabe si conviene: solo si es barato
+function cheapAnswer(value: Level, price: Level): Answer {
+  if (price === 'bad') return priceAnswer(price);
+  const answers = {
+    good: {
+      title: 'Es de los baratos',
+      summary: 'Sale menos que la mayoría de los parecidos.',
+    },
+    fair: {
+      title: 'Precio normal',
+      summary: 'Sale como la mayoría de los parecidos.',
+    },
+    bad: {
+      title: 'Es de los caros',
+      summary: 'Sale más que la mayoría, y no sabemos si dura más.',
+    },
+  };
+  // Caro no es malo: puede durar más
+  return { level: value === 'bad' ? 'fair' : value, ...answers[value] };
 }
 
 const priceAnswer = (price: Level): Answer =>

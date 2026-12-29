@@ -21,7 +21,7 @@ import { ProductImage } from '@/components/ProductImage';
 import { SkeletonRows } from '@/components/Skeleton';
 import { Text } from '@/components/Text';
 import { usePlace } from '@/hooks/usePlace';
-import { formatMoney, formatNumber, tidy } from '@/lib/format';
+import { formatMoney, formatNumber, formatYears, tidy } from '@/lib/format';
 import { space, useIsWide } from '@/theme';
 
 const ALL_SIZES = -1;
@@ -58,6 +58,8 @@ export default function CompareScreen() {
   }
   const name = data?.category.name ?? params.name;
   const best = items.find((item) => item.cost !== null);
+  // El primero del que se sabe cuánto dura su marca
+  const known = items.find((item) => item.cost !== null && item.isKnown);
   const per = data ? perOf(data) : '';
   return (
     <Page
@@ -104,7 +106,23 @@ export default function CompareScreen() {
         >
           <View style={[styles.side, isWide && styles.wideSide]}>
             {best && (
-              <Best data={data} best={best} productId={productId} per={per} />
+              <Best
+                data={data}
+                best={best}
+                known={known}
+                productId={productId}
+                per={per}
+              />
+            )}
+            {known && known !== best && (
+              <Best
+                data={data}
+                best={known}
+                known={known}
+                isSecond
+                productId={productId}
+                per={per}
+              />
             )}
             {isWide && data.kind === 'durable' && (
               <Repairs repairs={data.repairs} />
@@ -133,15 +151,20 @@ export default function CompareScreen() {
   );
 }
 
-// El ganador, y por qué
+// El ganador, y por qué. Si no se sabe cuánto dura su marca, solo es el más
+// barato: el que más conviene es el primero del que sí se sabe.
 function Best({
   data,
   best,
+  known,
+  isSecond = false,
   productId,
   per,
 }: {
   data: Comparison;
   best: ComparedItem;
+  known?: ComparedItem;
+  isSecond?: boolean;
   productId?: string;
   per: string;
 }) {
@@ -153,9 +176,7 @@ function Best({
   return (
     <Card style={styles.best}>
       <Text variant="heading" accessibilityRole="header">
-        {best.id === productId
-          ? 'El que estás mirando es el que más conviene'
-          : 'El que más conviene'}
+        {titleOf(best, isSecond, best.id === productId)}
       </Text>
       <View style={styles.winner}>
         <ProductImage url={best.imageUrl} size={96} />
@@ -173,6 +194,7 @@ function Best({
           ? `Es ${saved}% menos ${per} que lo normal, que son ${formatMoney(typicalCents)}. Comparamos ${formatNumber(total)}.`
           : `Comparamos ${formatNumber(total)} y ninguno sale menos ${per}.`}
       </Text>
+      {!best.isKnown && <Text variant="small">{doubtOf(best, known)}</Text>}
       {best.id !== productId && (
         <Button
           icon="tag-outline"
@@ -187,6 +209,27 @@ function Best({
       )}
     </Card>
   );
+}
+
+function titleOf(
+  best: ComparedItem,
+  isSecond: boolean,
+  isViewed: boolean,
+): string {
+  if (isSecond) return 'De las marcas con datos, el que más conviene';
+  const title = best.isKnown ? 'el que más conviene' : 'el más barato por año';
+  return isViewed
+    ? `El que estás mirando es ${title}`
+    : title.replace('el', 'El');
+}
+
+// Cuánto tendría que durar para que convenga de verdad
+function doubtOf(best: ComparedItem, known?: ComparedItem): string {
+  if (!known?.cost) {
+    return 'No hay datos de cuánto duran estas marcas: a todas les pusimos el mismo promedio.';
+  }
+  const years = Math.round((best.cents / known.cost) * 10) / 10;
+  return `No sabemos cuánto dura esta marca. Si dura más de ${formatYears(years)}, conviene más que el primero con datos.`;
 }
 
 const styles = StyleSheet.create({

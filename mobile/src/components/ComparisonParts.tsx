@@ -19,8 +19,7 @@ export function ComparisonNotes({
 }) {
   const rest = data.total > shown && (
     <Text variant="small">
-      Estos son los que más convienen de {formatNumber(data.total)} que
-      comparamos.
+      Estos son los primeros de {formatNumber(data.total)} que comparamos.
     </Text>
   );
   if (data.kind === 'consumable') return rest || null;
@@ -31,13 +30,18 @@ export function ComparisonNotes({
   const hasAverages = data.items.some(
     (item) => item.years !== null && !item.isBrandData,
   );
+  const hasEstimates = data.items.some((item) => item.isEstimate);
+  const doubts = [
+    hasAverages && 'sin datos de la marca, usamos el promedio de todas',
+    hasEstimates &&
+      'en algunas marcas lo estimamos por la edad a la que se llevan a arreglar',
+  ].filter(Boolean);
   return (
     <View style={styles.notes}>
       {rest}
-      {hasAverages && (
+      {doubts.length > 0 && (
         <Notice>
-          “Unos” quiere decir que no hay datos de esa marca y usamos el
-          promedio. Es una guía, no una garantía.
+          {`“Unos” quiere decir que es aproximado: ${doubts.join('; ')}.`}
         </Notice>
       )}
       {sources.length > 0 && (

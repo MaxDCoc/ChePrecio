@@ -21,6 +21,9 @@ export interface ComparedItem {
   rank: number;
   // Lo que se compara: el costo por kilo o por año. Vacío si no se sabe.
   cost: number | null;
+  cents: number;
+  // ¿Sabemos cuánto dura esa marca? De lo que se consume se sabe cuánto trae
+  isKnown: boolean;
   detail: string;
 }
 
@@ -32,6 +35,7 @@ export function toItems(data: Comparison): ComparedItem[] {
     return data.items.map((item) => ({
       ...item,
       cost: item.centsPerUnit,
+      isKnown: true,
       detail:
         `${data.unit ? formatContent(item.contentAmount, UNITS[data.unit]) : ''} a ${formatMoney(item.cents)} en ${item.chain}`.trim(),
     }));
@@ -41,10 +45,11 @@ export function toItems(data: Comparison): ComparedItem[] {
     return {
       ...item,
       cost: item.centsPerYear,
+      isKnown: item.isBrandData,
       detail:
         item.years === null
           ? `${price}. No sabemos cuánto dura`
-          : `${price} y dura ${item.isBrandData ? '' : 'unos '}${formatYears(item.years)}`,
+          : `${price} y dura ${item.isBrandData && !item.isEstimate ? '' : 'unos '}${formatYears(item.years)}`,
     };
   });
 }

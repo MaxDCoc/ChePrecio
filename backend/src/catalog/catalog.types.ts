@@ -273,6 +273,8 @@ export interface ComparedDurable extends ComparedProduct {
   // Años de vida útil: de la marca, si hay dato; si no, el promedio
   years: number | null;
   isBrandData: boolean;
+  // No la midió ningún estudio: sale de la edad a la que se la lleva a arreglar
+  isEstimate: boolean;
   sources: string | null;
   centsPerYear: number | null;
   // De 0 a 10, no son años

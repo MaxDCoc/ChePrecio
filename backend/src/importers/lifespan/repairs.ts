@@ -11,6 +11,32 @@ export interface RepairCount {
   repaired: number;
 }
 
+// A qué edad se lleva a arreglar cada marca, contra lo normal en su categoría:
+// 1,2 es un 20% más viejo
+export interface BrandAge {
+  category: string;
+  brand: string;
+  ratio: number;
+  cases: number;
+}
+
+// Donde esa edad sirve para estimar cuánto dura una marca: aparatos chicos.
+// Se probó con las aspiradoras de PROMPT, donde ya se sabe la respuesta: el
+// error baja de 24% a 17%. Con celulares sube, así que la electrónica no va.
+const AGE_TELLS_LIFESPAN = new Set([
+  'Aspiradora',
+  'Cafetera',
+  'Microondas',
+  'Pava eléctrica',
+  'Plancha',
+  'Procesadora',
+  'Secador de pelo',
+  'Tostadora',
+]);
+// Lo muy viejo son antigüedades
+const MAX_AGE = 40;
+const MIN_AGES = 30;
+
 // Categorías de Open Repair → las nuestras. Las que no están no se cargan.
 const CATEGORIES: Record<string, string> = {
   Vacuum: 'Aspiradora',
@@ -72,7 +98,12 @@ export function repairCategory(
 export async function countRepairs(
   csv: Readable,
   minCasesPerBrand = 50,
-): Promise<{ counts: RepairCount[]; rowsRead: number; lastDate: string }> {
+): Promise<{
+  counts: RepairCount[];
+  ages: BrandAge[];
+  rowsRead: number;
+  lastDate: string;
+}> {
   const counts = new Map<string, RepairCount>();
   const add = (category: string, brand: string | null, fixed: boolean) => {
     const key = `${category}/${brand === null ? '' : brandKey(brand)}`;
@@ -82,6 +113,7 @@ export async function countRepairs(
     counts.set(key, count);
   };
 
+  const ages = new Map<string, Map<string, number[]>>();
   let rowsRead = 0;
   let lastDate = '';
   const rows = csv.pipe(parse({ columns: true, relax_quotes: true }));
@@ -97,7 +129,18 @@ export async function countRepairs(
     const fixed = row.repair_status === 'Fixed';
     add(category, null, fixed);
     const brand = cleanBrand(row.brand);
-    if (brand) add(category, SAME_BRAND.get(brandKey(brand)) ?? brand, fixed);
+    if (!brand) continue;
+    const name = SAME_BRAND.get(brandKey(brand)) ?? brand;
+    add(category, name, fixed);
+    const age = Number(row.product_age);
+    if (AGE_TELLS_LIFESPAN.has(category) && age > 0 && age <= MAX_AGE) {
+      const brands = ages.get(category) ?? new Map<string, number[]>();
+      ages.set(category, brands);
+      const key = brandKey(name);
+      const list = brands.get(key) ?? [];
+      brands.set(key, list);
+      list.push(age);
+    }
   }
 
   return {
@@ -105,7 +148,28 @@ export async function countRepairs(
     counts: [...counts.values()].filter(
       (count) => count.brand === null || count.cases >= minCasesPerBrand,
     ),
+    ages: compareAges(ages, counts),
     rowsRead,
     lastDate,
   };
+}
+
+const mean = (list: number[]) =>
+  list.reduce((sum, one) => sum + one, 0) / list.length;
+
+function compareAges(
+  ages: Map<string, Map<string, number[]>>,
+  counts: Map<string, RepairCount>,
+): BrandAge[] {
+  return [...ages].flatMap(([category, brands]) => {
+    const normal = mean([...brands.values()].flat());
+    return [...brands]
+      .filter(([, list]) => list.length >= MIN_AGES)
+      .map(([key, list]) => ({
+        category,
+        brand: counts.get(`${category}/${key}`)?.brand ?? key,
+        ratio: mean(list) / normal,
+        cases: list.length,
+      }));
+  });
 }

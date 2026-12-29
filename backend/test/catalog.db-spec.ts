@@ -36,7 +36,8 @@ describe('Catálogo', () => {
     await db.query(`
       INSERT INTO sources (id, name, kind)
         OVERRIDING SYSTEM VALUE VALUES
-        (1, 'SEPA', 'prices'), (2, 'ONU', 'lifespan'), (3, 'PROMPT', 'lifespan');
+        (1, 'SEPA', 'prices'), (2, 'ONU', 'lifespan'), (3, 'PROMPT', 'lifespan'),
+        (4, 'Arreglos', 'repairs');
       INSERT INTO categories (id, name, kind)
         OVERRIDING SYSTEM VALUE VALUES
         (1, 'Yerba', 'consumable'), (2, 'Lavarropas', 'durable'),
@@ -476,6 +477,54 @@ describe('Catálogo', () => {
         years: 12,
         sources: 'PROMPT',
       });
+    });
+
+    it('una estimación de la marca cuenta, pero avisa y no cambia el promedio', async () => {
+      await db.query(`INSERT INTO lifespans
+        (source_id, category_id, brand_id, years, sample_size)
+        VALUES (4, 2, 2, 20, 9000)`);
+      const { items } = await get<Result>('/api/categories/2/comparison');
+      await db.query('DELETE FROM lifespans WHERE source_id = 4');
+      const of = (id: string) => items.find((item) => item.id === id);
+      expect(of('4')).toMatchObject({
+        years: 20,
+        isBrandData: true,
+        isEstimate: true,
+        sources: 'Arreglos',
+      });
+      expect(of('3')).toMatchObject({ years: 15, isEstimate: false });
+      expect(of('7')).toMatchObject({ years: 12, isBrandData: false });
+    });
+
+    it('trae siempre el primero con datos de su marca', async () => {
+      await db.query(`
+        INSERT INTO products (id, name, category_id)
+          OVERRIDING SYSTEM VALUE
+          SELECT 500 + n, 'Lavarropas 7 kg número ' || n, 2
+          FROM generate_series(1, 60) n;
+        INSERT INTO prices
+          (product_id, group_id, source_id, list_cents, valid_from)
+          SELECT 500 + n, 3, 1, 30000000, '2026-12-23'
+          FROM generate_series(1, 60) n;
+        INSERT INTO products (id, name, category_id, brand_id)
+          OVERRIDING SYSTEM VALUE VALUES
+          (561, 'Lavarropas Drean 7 kg caro', 2, 1),
+          (562, 'Lavarropas Drean 7 kg carísimo', 2, 1);
+        INSERT INTO prices
+          (product_id, group_id, source_id, list_cents, valid_from) VALUES
+          (561, 3, 1, 100000000, '2026-12-23'),
+          (562, 3, 1, 130000000, '2026-12-23');`);
+      await refreshSummaries(db);
+      const path = '/api/categories/2/comparison';
+      const { items } = await get<Result>(path);
+      const viewed = await get<Result>(`${path}?productId=562`);
+      await db.query(`DELETE FROM prices WHERE product_id > 500;
+        DELETE FROM product_summaries WHERE product_id > 500;
+        DELETE FROM products WHERE id > 500;`);
+      expect(items).toHaveLength(51);
+      expect(items.at(-1)).toMatchObject({ id: '3', isBrandData: true });
+      // De un precio parecido: el primero sin datos de su marca y el primero con
+      expect(ids(viewed).slice(50)).toEqual(['3', '7', '561', '562']);
     });
 
     it('compara tamaños parecidos, o todos si se pide', async () => {

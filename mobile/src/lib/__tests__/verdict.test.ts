@@ -54,6 +54,7 @@ const durable = (
   rank: 1,
   years,
   isBrandData,
+  isEstimate: false,
   sources: null,
   centsPerYear: years && cents / years,
   durabilityScore: null,
@@ -200,7 +201,7 @@ describe('judge', () => {
     const verdict = judge(
       fridge,
       40_000_000,
-      fridges(5_000_000, durable('1', 40_000_000, 4, false)),
+      fridges(5_000_000, durable('1', 40_000_000, 4)),
     );
     expect(verdict).toMatchObject({
       level: 'bad',
@@ -210,8 +211,49 @@ describe('judge', () => {
     expect(verdict?.reasons.map((reason) => reason.level)).toEqual([
       'bad',
       'good',
-      'info',
     ]);
+  });
+
+  it('sin datos de la marca no dice que conviene, solo si es barato', () => {
+    const at = (typicalCents: number) =>
+      judge(
+        fridge,
+        50_000_000,
+        fridges(typicalCents, durable('1', 50_000_000, 10, false)),
+      );
+    expect(at(8_000_000)).toMatchObject({
+      level: 'good',
+      title: 'Es de los baratos',
+    });
+    expect(at(3_000_000)).toMatchObject({
+      level: 'fair',
+      title: 'Es de los caros',
+    });
+    expect(at(8_000_000)?.reasons.at(-1)?.text).toMatch(/No hay datos/);
+  });
+
+  it('recomienda el primero con datos de su marca, no el más barato', () => {
+    const verdict = judge(
+      fridge,
+      60_000_000,
+      fridges(
+        6_000_000,
+        durable('2', 31_000_000, 10, false),
+        durable('3', 40_000_000, 10),
+        durable('1', 60_000_000, 10),
+      ),
+    );
+    expect(verdict?.alternative).toMatchObject({
+      id: '3',
+      title: 'Te conviene más este: 33% menos por año',
+    });
+  });
+
+  it('avisa cuando los años de la marca son una estimación', () => {
+    const item = { ...durable('1', 48_000_000, 12), isEstimate: true };
+    const verdict = judge(fridge, 48_000_000, fridges(6_000_000, item));
+    expect(verdict?.equation?.divider.label).toBe('Dura unos');
+    expect(verdict?.reasons.at(-1)?.text).toMatch(/estimación/);
   });
 
   it('una buena opción cobrada de más no es una buena compra', () => {
