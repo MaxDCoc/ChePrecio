@@ -22,13 +22,6 @@ const IDS = /^\d{1,9}(,\d{1,9}){0,49}$/;
 // Para comparar todos los tamaños juntos
 export const ALL_SIZES = -1;
 
-export class SearchDto {
-  @IsString()
-  @MinLength(2)
-  @MaxLength(80)
-  search: string;
-}
-
 export class FindCategoriesDto {
   @IsOptional()
   @IsString()
@@ -77,6 +70,13 @@ export class PlaceDto {
   @Min(0.5)
   @Max(50)
   km: number = 5;
+}
+
+export class SearchDto extends PlaceDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  search: string;
 }
 
 export class DealsDto extends PlaceDto {

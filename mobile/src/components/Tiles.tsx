@@ -12,6 +12,7 @@ import {
 import type {
   CategoryResult,
   IssuerPromotions,
+  PricedProduct,
   ProductResult,
   ShopBrand,
 } from '@/api/types';
@@ -138,14 +139,15 @@ export function CategoryPlate({
 export const RecentTile = memo(function RecentTile({
   product,
 }: {
-  product: ProductResult;
+  product: PricedProduct;
 }) {
   const styles = useStyles();
   const open = useOpenProduct(product);
+  const cents = product.here?.cents ?? product.cents;
   return (
     <Press
       accessibilityRole="link"
-      accessibilityLabel={`${tidy(product.name)}, desde ${formatMoney(product.cents)}`}
+      accessibilityLabel={`${tidy(product.name)}, ${formatMoney(cents)}`}
       style={[styles.card, base.recent]}
       {...open}
     >
@@ -154,7 +156,7 @@ export const RecentTile = memo(function RecentTile({
         <Text variant="small" color="ink" numberOfLines={2}>
           {tidy(product.name)}
         </Text>
-        <Text variant="price">{formatMoney(product.cents)}</Text>
+        <Text variant="price">{formatMoney(cents)}</Text>
       </View>
     </Press>
   );

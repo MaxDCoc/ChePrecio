@@ -1,16 +1,18 @@
 import { memo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { ProductResult } from '@/api/types';
+import type { PricedProduct } from '@/api/types';
+import { usePlace } from '@/hooks/usePlace';
 import { formatMoney, plural, tidy } from '@/lib/format';
 import { fonts, radius, space, themed } from '@/theme';
 import { Press } from './Press';
 import { ProductImage } from './ProductImage';
+import { ShopLine } from './ShopLine';
 import { Text } from './Text';
 import { useOpenProduct } from './Tiles';
 
 interface Props {
-  product: ProductResult;
-  // Lo que va debajo del nombre, en vez de en cuántos lugares está
+  product: PricedProduct;
+  // Lo que va debajo del nombre, en vez de dónde sale menos
   detail?: ReactNode;
   // El precio es el de un lugar, no el más bajo de todos: si está rebajado, lo
   // que salía antes y cuánto menos es
@@ -24,11 +26,16 @@ export const ProductRow = memo(function ProductRow({
 }: Props) {
   const styles = useStyles();
   const open = useOpenProduct(product);
+  const { point } = usePlace();
   const name = tidy(product.name);
+  // Dónde sale menos. Con "sale" el precio ya es el de un lugar.
+  const here = sale ? null : product.here;
+  const cents = here?.cents ?? product.cents;
+  const isFrom = !sale && !here;
   return (
     <Press
       accessibilityRole="link"
-      accessibilityLabel={`${name}, ${sale ? '' : 'desde '}${formatMoney(product.cents)}`}
+      accessibilityLabel={`${name}, ${isFrom ? 'desde ' : ''}${formatMoney(cents)}`}
       depth={0.985}
       style={styles.row}
       {...open}
@@ -47,23 +54,28 @@ export const ProductRow = memo(function ProductRow({
         <Text variant="body" numberOfLines={3} style={base.name}>
           {name}
         </Text>
-        {detail ?? (
-          <Text variant="small">
-            En {plural(product.places, 'lugar', 'lugares')}
-          </Text>
-        )}
+        {detail ??
+          (here ? (
+            <ShopLine shop={here} />
+          ) : (
+            <Text variant="small">
+              {here === null
+                ? point
+                  ? 'No lo venden cerca tuyo ni online'
+                  : 'Solo en sucursales, no online'
+                : `En ${plural(product.places, 'lugar', 'lugares')}`}
+            </Text>
+          ))}
       </View>
       <View style={base.price}>
-        {sale ? (
-          sale.wasCents !== null && (
-            <Text variant="small" style={base.was}>
-              {formatMoney(sale.wasCents)}
-            </Text>
-          )
-        ) : (
-          <Text variant="small">desde</Text>
-        )}
-        <Text variant="price">{formatMoney(product.cents)}</Text>
+        {sale
+          ? sale.wasCents !== null && (
+              <Text variant="small" style={base.was}>
+                {formatMoney(sale.wasCents)}
+              </Text>
+            )
+          : isFrom && <Text variant="small">desde</Text>}
+        <Text variant="price">{formatMoney(cents)}</Text>
       </View>
     </Press>
   );

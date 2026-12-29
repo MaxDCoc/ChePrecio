@@ -5,6 +5,7 @@ import {
   Header,
   HttpCode,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -13,6 +14,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { CurrentUserPayload } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PlaceDto } from '../catalog/catalog.dto';
 import { PhotosService } from './photos.service';
 
 // La app la achica antes de mandarla: pesa menos de un mega
@@ -32,9 +34,10 @@ export class PhotosController {
   )
   findProduct(
     @CurrentUser() { id }: CurrentUserPayload,
+    @Query() place: PlaceDto,
     @UploadedFile() photo?: { buffer: Buffer },
   ) {
     if (!photo) throw new BadRequestException('Falta la foto');
-    return this.photos.findProduct(id, photo.buffer);
+    return this.photos.findProduct(id, photo.buffer, place);
   }
 }

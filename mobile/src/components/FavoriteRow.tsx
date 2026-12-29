@@ -3,13 +3,13 @@ import { StyleSheet, View } from 'react-native';
 import type { ListedProduct } from '@/api/types';
 import { type Favorite, toggleFavorite } from '@/hooks/useFavorites';
 import type { Change } from '@/lib/alerts';
-import { formatDistance, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { stamp } from '@/lib/haptics';
 import { fonts, space, TOUCH } from '@/theme';
-import { BrandLogo } from './BrandLogo';
 import { Icon } from './Icon';
 import { Press } from './Press';
 import { ProductRow } from './ProductRow';
+import { ShopLine } from './ShopLine';
 import { TargetSheet } from './TargetSheet';
 import { Text } from './Text';
 
@@ -48,15 +48,7 @@ export const FavoriteRow = memo(function FavoriteRow({
           detail={
             <View style={styles.detail}>
               {here ? (
-                <View style={styles.shop}>
-                  <BrandLogo name={here.chain} size={20} />
-                  <Text variant="small" style={styles.product}>
-                    {here.chain}
-                    {here.isOnline || here.km === null
-                      ? ', online'
-                      : `, ${formatDistance(here.km)}`}
-                  </Text>
-                </View>
+                <ShopLine shop={here} />
               ) : (
                 product && (
                   <Text variant="small">Hoy no se vende cerca tuyo</Text>
@@ -120,8 +112,7 @@ export const FavoriteRow = memo(function FavoriteRow({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   product: { flex: 1 },
-  detail: { gap: 3, marginTop: 2 },
-  shop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  detail: { gap: 3 },
   strong: { fontFamily: fonts.textBold },
   actions: { marginRight: -space.s },
   action: {

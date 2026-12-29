@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { categoriesQuery, searchQuery } from '@/api/queries';
 import type { CategoryResult, ProductResult } from '@/api/types';
+import { usePlace } from '@/hooks/usePlace';
 import { useDebounced } from '@/hooks/useDebounced';
 import { space } from '@/theme';
 import { Button } from './Button';
@@ -26,7 +27,8 @@ export function QuickResults({
   onClose: () => void;
 }) {
   const search = useDebounced(text);
-  const products = useQuery(searchQuery(search));
+  const place = usePlace();
+  const products = useQuery(searchQuery(search, place));
   const { data: categories } = useQuery(categoriesQuery(search));
 
   // En Android, "atrás" cierra los resultados en vez de salir de la app

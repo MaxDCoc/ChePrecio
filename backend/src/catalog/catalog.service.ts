@@ -73,6 +73,20 @@ export class CatalogService {
     private readonly live: LiveLookup,
   ) {}
 
+  // Con el precio del lugar de cada uno: el mismo que ve al abrir el producto
+  async searchNearby(text: string, place: PlaceDto): Promise<ListedProduct[]> {
+    return this.withPrices(await this.searchProducts(text), place);
+  }
+
+  async withPrices(
+    products: ProductResult[],
+    place: PlaceDto,
+  ): Promise<ListedProduct[]> {
+    if (products.length === 0) return [];
+    const ids = products.map((product) => product.id).join(',');
+    return this.findProducts({ ids, ...place });
+  }
+
   async searchProducts(text: string): Promise<ProductResult[]> {
     const code = readBarcode(text);
     if (code) return this.findCode<ProductResult>(queries.SEARCH_BY_CODE, code);

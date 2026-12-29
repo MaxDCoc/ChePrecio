@@ -28,8 +28,8 @@ export class CatalogController {
 
   @Get('products')
   @Header(...CACHE)
-  search(@Query() { search }: SearchDto) {
-    return this.catalog.searchProducts(search);
+  search(@Query() { search, ...place }: SearchDto) {
+    return this.catalog.searchNearby(search, place);
   }
 
   // Si no lo tenemos, se pregunta en unas veinte tiendas: cuenta por diez

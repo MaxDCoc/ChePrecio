@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { authorized } from '@/account';
-import { configQuery } from '@/api/queries';
+import { configQuery, near } from '@/api/queries';
 import type { PhotoMatch } from '@/api/types';
 import { success } from '@/lib/haptics';
 import { type Photo, toUpload } from '@/lib/photo';
+import { placeStore } from './usePlace';
 
 // Leer una foto tarda más que lo demás
 const TIMEOUT_MS = 60_000;
@@ -22,6 +23,8 @@ export function usePhotoMatch() {
       if (!photo) return null;
       return authorized<PhotoMatch>('/products/photo', {
         method: 'POST',
+        // Para decir dónde sale menos cada uno
+        params: near(placeStore.get()),
         body: await toUpload(photo),
         timeout: TIMEOUT_MS,
       });

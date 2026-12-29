@@ -241,6 +241,24 @@ describe('Catálogo', () => {
       });
     });
 
+    // El mismo precio que se ve después, al abrir el producto
+    it.each(['', `&${HERE}`])(
+      'dice dónde sale menos ahí (%s)',
+      async (place) => {
+        const found = await get<(Row & { here: Row | null })[]>(
+          `/api/products?search=yerba${place}`,
+        );
+        expect(found.some(({ here }) => here !== null)).toBe(true);
+        for (const { id, here } of found) {
+          const { offers } = await get<{ offers: Row[] }>(
+            `/api/products/${String(id)}/offers?${place.slice(1)}`,
+          );
+          expect(here?.cents).toBe(offers[0]?.cents);
+          expect(here?.chain).toBe(offers[0]?.chain);
+        }
+      },
+    );
+
     it('rechaza una búsqueda de una letra', () =>
       get('/api/products?search=y', 400));
   });

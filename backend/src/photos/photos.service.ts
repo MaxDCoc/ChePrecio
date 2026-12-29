@@ -12,6 +12,7 @@ import {
   type ProductReading,
   VisionService,
 } from '../ai/vision.service';
+import type { PlaceDto } from '../catalog/catalog.dto';
 import { CatalogService } from '../catalog/catalog.service';
 import { AppConfigService } from '../config/app.config';
 import type { PhotoMatch } from './photos.types';
@@ -41,7 +42,11 @@ export class PhotosService {
   ) {}
 
   // La foto no se guarda: se lee y se descarta
-  async findProduct(userId: string, photo: Buffer): Promise<PhotoMatch> {
+  async findProduct(
+    userId: string,
+    photo: Buffer,
+    place: PlaceDto,
+  ): Promise<PhotoMatch> {
     const type = typeOf(photo);
     if (!type) throw new BadRequestException('Eso no es una foto');
 
@@ -55,7 +60,7 @@ export class PhotosService {
       await this.db.query('DELETE FROM scans WHERE id = $1', [scanId]);
       throw error;
     }
-    return reading ? this.findMatches(reading) : NOTHING;
+    return reading ? this.findMatches(reading, place) : NOTHING;
   }
 
   // Suma una a las de hoy. De a una por vez: si no, diez pedidos juntos verían
@@ -84,12 +89,21 @@ export class PhotosService {
     });
   }
 
-  private async findMatches(reading: ProductReading): Promise<PhotoMatch> {
+  private async findMatches(
+    reading: ProductReading,
+    place: PlaceDto,
+  ): Promise<PhotoMatch> {
     const { name, brand, size, barcode } = reading;
     const text = join(brand, name);
     if (barcode) {
       const products = await this.catalog.findUniversalCode(barcode);
-      if (products.length > 0) return { text, isSure: true, products };
+      if (products.length > 0) {
+        return {
+          text,
+          isSure: true,
+          products: await this.catalog.withPrices(products, place),
+        };
+      }
     }
     if (!text) return NOTHING;
     // De lo más preciso a lo más amplio. "400 g" junto: así también encuentra
@@ -100,10 +114,11 @@ export class PhotosService {
       join(brand, name?.split(' ')[0]),
       name,
     ].filter((search): search is string => Boolean(search));
+    const found = await this.catalog.findClosest([...new Set(searches)], size);
     return {
       text,
       isSure: false,
-      products: await this.catalog.findClosest([...new Set(searches)], size),
+      products: await this.catalog.withPrices(found, place),
     };
   }
 }

@@ -16,6 +16,7 @@ import type {
   Department,
   Experience,
   IssuerPromotions,
+  ListedProduct,
   NamedItem,
   PaymentOptions,
   ProductDetail,
@@ -50,11 +51,15 @@ export const near = (place: Place) => ({
   km: place.km,
 });
 
-export const searchQuery = (text: string) =>
+export const searchQuery = (text: string, place: Place) =>
   queryOptions({
-    queryKey: ['search', text],
+    queryKey: ['search', text, near(place)],
     queryFn: ({ signal }) =>
-      get<ProductResult[]>('/products', { search: text }, signal),
+      get<ListedProduct[]>(
+        '/products',
+        { search: text, ...near(place) },
+        signal,
+      ),
     enabled: text.length >= 2,
     // Mientras busca, quedan los resultados anteriores: no parpadea
     placeholderData: keepPreviousData,

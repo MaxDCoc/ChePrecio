@@ -9,7 +9,7 @@ import {
   productQuery,
   queryClient,
 } from '@/api/queries';
-import type { Comparison, ProductDetail } from '@/api/types';
+import type { Comparison, ProductDetail, ProductOffers } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ComparisonNotes, perOf, Repairs } from '@/components/ComparisonParts';
@@ -43,9 +43,12 @@ export default function ProductScreen() {
   // Lo que ya se veía en la lista: el nombre y la foto aparecen al instante
   const known = product ?? findPreview(id);
 
+  // "Lo que miraste" guarda el precio que se vio acá
+  const isPriced = !offers.isLoading && !offers.isPlaceholderData;
   useEffect(() => {
-    if (product && product.cents !== null) addRecent(toResult(product));
-  }, [product]);
+    if (!product || product.cents === null || !isPriced) return;
+    addRecent({ ...toResult(product), here: toHere(offers.data) });
+  }, [product, isPriced, offers.data]);
 
   if (error && !product) {
     return (
@@ -141,6 +144,14 @@ const toResult = ({
   imageUrl,
   cents: cents ?? 0,
 });
+
+// Vacío: ahí no lo vende nadie. Sin definir: no se pudo saber.
+function toHere(data?: ProductOffers) {
+  if (!data) return undefined;
+  if (data.offers.length === 0) return null;
+  const [{ cents, chain, isOnline, km }] = data.offers;
+  return { cents, chain, isOnline, km };
+}
 
 function Facts({ product }: { product: ProductDetail }) {
   const { brand, contentAmount, contentUnit, category } = product;
