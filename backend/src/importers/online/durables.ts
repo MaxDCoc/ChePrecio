@@ -168,7 +168,7 @@ const DEVICES: Device[] = [
 
 // Se venden en las mismas categorías pero no son el aparato
 const ACCESSORY =
-  /^(accesorio|repuesto|funda|soporte|base|cable|cargador|filtro|bolsa|adaptador|correa|vidrio|film|lapiz|control|manguera|organizador|estante|mesa|carrito|cubre|protector|tapa|bateria|fuente|modulo|teclado|mouse|joystick|juego|memoria|mochila|bolso|cartucho|toner|tinta|holder|stylus|bandeja|cabezal|estuche|canasta|canasto)/;
+  /^(accesorio|repuesto|funda|soporte|base|cable|cargador|filtro|bolsa|adaptador|correa|vidrio|film|lapiz|control|manguera|organizador|estante|mesa|carrito|cubre|protector|tapa|bateria|fuente|modulo|teclado|mouse|joystick|juego|memoria|mochila|bolso|cartucho|toner|tinta|holder|stylus|bandeja|cabezal|estuche|canasta|canasto|tubo|deposito|rodillo|boquilla|carcasa|cepillo (barre|de aspiracion|rinconero|rodillo)|disco de)/;
 
 // Un combo o un usado se publica con el código de barras del aparato nuevo,
 // pero no cuesta lo mismo: compararlos sería engañar

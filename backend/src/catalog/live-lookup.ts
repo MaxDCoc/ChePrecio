@@ -60,7 +60,12 @@ export class LiveLookup {
   ): Promise<{ store: OnlineStore; offers: OnlineOffer[]; answered: boolean }> {
     if (!store.host) return { store, offers: [], answered: true };
     try {
-      const offers = await fetchOneCode(store.host, code, TIMEOUT_MS);
+      const offers = await fetchOneCode(
+        store.host,
+        code,
+        TIMEOUT_MS,
+        store.checksStock,
+      );
       return { store, offers, answered: true };
     } catch (error) {
       this.logger.warn(`${store.name} no contestó: ${String(error)}`);

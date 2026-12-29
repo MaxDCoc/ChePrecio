@@ -23,6 +23,8 @@ export interface OnlineStore {
   url: string;
   // Dirección de la tienda, si se le puede preguntar por un solo código
   host: string | null;
+  // Su catálogo muestra cosas que no se pueden comprar: hay que revisarlo
+  checksStock?: boolean;
   // Dónde entrega, si no es en todo el país
   area?: DeliveryArea;
   // codes: los códigos de barras que ya conocemos por el SEPA
@@ -39,6 +41,7 @@ function vtexStore(
     catalog?: CatalogOptions;
     // Jumbo, Disco y Vea: la sucursal con la que se preguntan sus promos
     promosFrom?: string;
+    checksStock?: boolean;
   },
   area?: DeliveryArea,
 ): OnlineStore {
@@ -47,12 +50,18 @@ function vtexStore(
     chain,
     url: `https://${host}`,
     host,
+    checksStock: ask.checksStock,
     area,
     fetch: async (codes) => {
       const offers = [
-        ...(ask.catalog ? await fetchCatalog(host, ask.catalog) : []),
+        ...(ask.catalog
+          ? await fetchCatalog(host, {
+              ...ask.catalog,
+              checksStock: ask.checksStock,
+            })
+          : []),
         ...(ask.known ? await fetchByCodes(host, codes) : []),
-        ...(ask.durables ? await fetchDurables(host) : []),
+        ...(ask.durables ? await fetchDurables(host, ask.checksStock) : []),
       ];
       return ask.promosFrom ? addPromos(host, ask.promosFrom, offers) : offers;
     },
@@ -159,7 +168,10 @@ export const ONLINE_STORES: OnlineStore[] = [
   vtexStore('Juleriaque', 'Juleriaque', 'www.juleriaque.com.ar', EVERYTHING),
   vtexStore('On City', 'On City', 'www.oncity.com', DURABLES),
   vtexStore('Naldo', 'Naldo', 'www.naldo.com.ar', DURABLES),
-  vtexStore('Frávega', 'Frávega', 'www.fravega.com', DURABLES),
+  vtexStore('Frávega', 'Frávega', 'www.fravega.com', {
+    ...DURABLES,
+    checksStock: true,
+  }),
 ];
 
 // Todas, solo algunas, o todas menos algunas

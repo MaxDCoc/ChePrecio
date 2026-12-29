@@ -10,6 +10,7 @@ import { isUniversalCode, normalizeCode } from '../shared/product-code';
 import { cleanText } from '../shared/text';
 import { type CategoryNode, findDurableBranches } from './durables';
 import type { OnlineOffer } from './offer';
+import { dropSoldOut } from './stock';
 import { readPrice, type VtexOffer } from './vtex-price';
 
 // VTEX es la plataforma que usan casi todas las tiendas online argentinas:
@@ -26,7 +27,7 @@ export interface VtexProduct {
     nameComplete?: string;
     ean?: string;
     images?: { imageUrl: string }[];
-    sellers: { commertialOffer: VtexOffer }[];
+    sellers: { sellerId: string; commertialOffer: VtexOffer }[];
   }[];
 }
 
@@ -60,7 +61,11 @@ export async function fetchByCodes(
     .filter((offer) => offer.barcode !== null && asked.has(offer.barcode));
 }
 
-export async function fetchDurables(host: string): Promise<OnlineOffer[]> {
+// checksStock: revisa uno por uno si de verdad se puede comprar
+export async function fetchDurables(
+  host: string,
+  checksStock = false,
+): Promise<OnlineOffer[]> {
   const tree = await fetchText(
     `https://${host}/api/catalog_system/pub/category/tree/4`,
   );
@@ -68,15 +73,15 @@ export async function fetchDurables(host: string): Promise<OnlineOffer[]> {
     JSON.parse(tree ?? '[]') as CategoryNode[],
   );
   const pages = await inParallel(branches, AT_ONCE, async (branch) => {
-    const offers: OnlineOffer[] = [];
+    const products: VtexProduct[] = [];
     for (let from = 0; from < MAX_RESULTS; from += PAGE) {
       const page = await search(host, `fq=C:${branch}`, from);
-      offers.push(...page.flatMap(readVtexProduct));
+      products.push(...page.map(shrink));
       if (page.length < PAGE) break;
     }
-    return offers;
+    return products;
   });
-  return pages.flat();
+  return readOffers(host, pages.flat(), checksStock);
 }
 
 export interface CatalogOptions {
@@ -84,13 +89,14 @@ export interface CatalogOptions {
   sections?: RegExp;
   // Pide solo lo que tiene stock. No todas las tiendas lo saben responder.
   onlyInStock?: boolean;
+  checksStock?: boolean;
 }
 
 // Todo lo que vende una tienda, no solo lo que ya conocemos: así entran los
 // productos que no están en ningún supermercado
 export async function fetchCatalog(
   host: string,
-  { sections, onlyInStock = false }: CatalogOptions = {},
+  { sections, onlyInStock = false, checksStock = false }: CatalogOptions = {},
 ): Promise<OnlineOffer[]> {
   const tree = JSON.parse(
     (await fetchText(
@@ -98,11 +104,9 @@ export async function fetchCatalog(
     )) ?? '[]',
   ) as CategoryNode[];
   const stock = onlyInStock ? '&fq=isAvailablePerSalesChannel_1:1' : '';
-  const byCode = new Map<string, OnlineOffer>();
+  const found: VtexProduct[] = [];
   const save = (products: VtexProduct[]) => {
-    for (const offer of products.flatMap(readVtexProduct)) {
-      byCode.set(offer.storeCode, offer);
-    }
+    found.push(...products.map(shrink));
   };
 
   // Primero se cuenta cuánto hay en cada sección. Si pasa el máximo, se entra
@@ -133,7 +137,52 @@ export async function fetchCatalog(
   await inParallel(rest, AT_ONCE, async ({ filter, from }) =>
     save(await search(host, filter, from)),
   );
-  return [...byCode.values()];
+  const offers = await readOffers(host, found, checksStock);
+  // Un producto puede estar en dos secciones
+  return [...new Map(offers.map((one) => [one.storeCode, one])).values()];
+}
+
+// Cada producto trae muchísimo más de lo que hace falta: se achica página por
+// página, para no llenar la memoria
+function shrink(product: VtexProduct): VtexProduct {
+  const { brand, productName, categories, link, Modelo, items } = product;
+  return {
+    brand,
+    productName,
+    categories: categories.slice(0, 1),
+    link,
+    Modelo,
+    items: items.map(({ itemId, nameComplete, ean, images, sellers }) => ({
+      itemId,
+      nameComplete,
+      ean,
+      images: images?.slice(0, 1).map(({ imageUrl }) => ({ imageUrl })),
+      sellers: sellers
+        .filter((one) => one.commertialOffer.AvailableQuantity > 0)
+        .map(({ sellerId, commertialOffer: offer }) => ({
+          sellerId,
+          commertialOffer: {
+            Price: offer.Price,
+            ListPrice: offer.ListPrice,
+            AvailableQuantity: offer.AvailableQuantity,
+            Teasers: offer.Teasers,
+            DiscountHighLight: offer.DiscountHighLight,
+          },
+        })),
+    })),
+  };
+}
+
+async function readOffers(
+  host: string,
+  products: VtexProduct[],
+  checksStock: boolean,
+  timeout?: number,
+): Promise<OnlineOffer[]> {
+  const real = checksStock
+    ? await dropSoldOut(host, products, timeout)
+    : products;
+  return real.flatMap(readVtexProduct);
 }
 
 // Un solo código, para alguien que está esperando: sin reintentos
@@ -141,15 +190,16 @@ export async function fetchOneCode(
   host: string,
   code: string,
   timeout: number,
+  checksStock = false,
 ): Promise<OnlineOffer[]> {
   // Cada tienda guarda los códigos cortos con más o menos ceros adelante
   const filter = [...new Set([code.padStart(8, '0'), code.padStart(13, '0')])]
     .map((text) => `fq=alternateIds_Ean:${text}`)
     .join('&');
   const text = await fetchOnce(searchUrl(host, filter, 0), timeout);
-  return (JSON.parse(text ?? '[]') as VtexProduct[])
-    .flatMap(readVtexProduct)
-    .filter((offer) => offer.barcode === code);
+  const products = JSON.parse(text ?? '[]') as VtexProduct[];
+  const offers = await readOffers(host, products, checksStock, timeout);
+  return offers.filter((offer) => offer.barcode === code);
 }
 
 const searchUrl = (host: string, filter: string, from: number) =>

@@ -15,6 +15,7 @@ import { Departments1798140000000 } from '../src/migrations/1798140000000-Depart
 import { Accounts1798150000000 } from '../src/migrations/1798150000000-Accounts';
 import { FasterPrices1798160000000 } from '../src/migrations/1798160000000-FasterPrices';
 import { AppErrors1798170000000 } from '../src/migrations/1798170000000-AppErrors';
+import { SpareParts1798180000000 } from '../src/migrations/1798180000000-SpareParts';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -52,6 +53,7 @@ export async function createTestDatabase(options = { migrate: true }) {
       Accounts1798150000000,
       FasterPrices1798160000000,
       AppErrors1798170000000,
+      SpareParts1798180000000,
     ],
   });
   await db.initialize();

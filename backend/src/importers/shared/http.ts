@@ -66,6 +66,30 @@ export async function postJson<T>(
   });
 }
 
+// Igual, para una página que explica sus errores: devuelve lo que contesta
+// aunque haya salido mal. Con un tiempo límite no reintenta.
+export async function postForAnswer<T>(
+  url: string,
+  body: unknown,
+  timeout?: number,
+): Promise<T> {
+  const ask = async () => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { ...HEADERS, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeout ?? TIMEOUT_MS),
+    });
+    const text = await response.text();
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new Error(`${response.status} en ${url}`);
+    }
+  };
+  return timeout ? ask() : retry(ask);
+}
+
 // Baja un archivo grande directo al disco, sin tenerlo entero en memoria
 export async function downloadFile(url: string, path: string): Promise<void> {
   await retry(async () => {
