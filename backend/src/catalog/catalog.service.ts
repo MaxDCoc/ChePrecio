@@ -393,6 +393,7 @@ export class CatalogService {
     const groups = rule
       ? await this.db.query<SizeCount[]>(queries.SIZE_GROUPS, [
           categoryId,
+          ...toParams(options),
           productId,
           rule.pattern,
           rule.limits,
@@ -403,11 +404,12 @@ export class CatalogService {
     const [rows, repairs] = await Promise.all([
       this.db.query<(ComparedDurable & RowTotals)[]>(queries.COMPARE_DURABLES, [
         categoryId,
+        ...toParams(options),
         productId,
         rule?.pattern ?? null,
         rule?.limits ?? null,
-        size,
         rule?.other?.pattern ?? null,
+        size,
       ]),
       this.db.query<Repair[]>(queries.REPAIRS, [categoryId]),
     ]);

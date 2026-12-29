@@ -36,18 +36,17 @@ export function toItems(data: Comparison): ComparedItem[] {
         `${data.unit ? formatContent(item.contentAmount, UNITS[data.unit]) : ''} a ${formatMoney(item.cents)} en ${item.chain}`.trim(),
     }));
   }
-  return data.items.map((item) => ({
-    ...item,
-    cost: item.centsPerYear,
-    detail:
-      item.years === null
-        ? `Sale ${formatMoney(item.cents)}. No sabemos cuánto dura`
-        : `Sale ${formatMoney(item.cents)} y dura ${
-            item.isBrandData
-              ? formatYears(item.years)
-              : `unos ${formatYears(item.years)}`
-          }`,
-  }));
+  return data.items.map((item) => {
+    const price = `Sale ${formatMoney(item.cents)} ${item.chain ? `en ${item.chain}` : 'en otras zonas'}`;
+    return {
+      ...item,
+      cost: item.centsPerYear,
+      detail:
+        item.years === null
+          ? `${price}. No sabemos cuánto dura`
+          : `${price} y dura ${item.isBrandData ? '' : 'unos '}${formatYears(item.years)}`,
+    };
+  });
 }
 
 interface Props {

@@ -139,6 +139,18 @@ describe('Catálogo', () => {
         VALUES (30, 3, 1, 60000000, '2026-12-23'),
         (31, 3, 1, 1350000, '2026-12-23'), (32, 3, 1, 12000000, '2026-12-23');
     `);
+    // Lo más barato está en Córdoba
+    await db.query(`
+      INSERT INTO categories (id, name, kind)
+        OVERRIDING SYSTEM VALUE VALUES (8, 'Cafetera', 'durable');
+      INSERT INTO products (id, name, category_id)
+        OVERRIDING SYSTEM VALUE VALUES (40, 'Cafetera Uno', 8),
+        (41, 'Cafetera Dos', 8), (42, 'Cafetera Tres', 8);
+      INSERT INTO prices (product_id, group_id, source_id, list_cents, valid_from)
+        VALUES (40, 3, 1, 10000000, '2026-12-23'),
+        (40, 2, 1, 5000000, '2026-12-23'), (41, 3, 1, 8000000, '2026-12-23'),
+        (42, 2, 1, 4000000, '2026-12-23');
+    `);
     // Las ofertas: cuatro lugares venden todo a $ 10.000, y uno lo rebaja
     await db.query(`
       INSERT INTO categories (id, name, kind)
@@ -434,6 +446,27 @@ describe('Catálogo', () => {
       ]);
       // Por año: $ 40.000, $ 41.667 y $ 58.333
       expect(result.typicalCents).toBe(4166667);
+    });
+
+    it('lo que dura también se compara con los precios de ahí', async () => {
+      const path = '/api/categories/8/comparison';
+      expect((await get<Result>(path)).items).toMatchObject([
+        { id: '41', cents: 8000000, chain: 'Coto' },
+        { id: '40', cents: 10000000, chain: 'Coto' },
+      ]);
+      const inCordoba = await get<Result>(`${path}?lat=-31.4&lng=-64.2`);
+      expect(inCordoba.items).toMatchObject([
+        { id: '42', cents: 4000000, chain: 'Día' },
+        { id: '40', cents: 5000000, chain: 'Día' },
+        { id: '41', cents: 8000000, chain: 'Coto' },
+      ]);
+    });
+
+    it('el que se mira sale igual, con el precio de otra zona', async () => {
+      const path = '/api/categories/8/comparison?productId=42';
+      expect((await get<Result>(path)).items).toContainEqual(
+        expect.objectContaining({ id: '42', cents: 4000000, chain: null }),
+      );
     });
 
     it('una marca sin datos usa el promedio del mismo estudio', async () => {

@@ -268,6 +268,8 @@ export interface ComparedConsumable extends ComparedProduct {
 }
 
 export interface ComparedDurable extends ComparedProduct {
+  // Vacía si ahí no lo vende nadie: es el que se mira, con el precio de otra zona
+  chain: string | null;
   // Años de vida útil: de la marca, si hay dato; si no, el promedio
   years: number | null;
   isBrandData: boolean;

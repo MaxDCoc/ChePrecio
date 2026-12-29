@@ -408,6 +408,17 @@ export const FEATURED_CATEGORIES = `
 export const CATEGORY_BY_ID =
   'SELECT id, name, kind FROM categories WHERE id = $1';
 
+// De los lugares donde se vende algo de "offers", los que sirven
+const NEARBY_GROUPS = `nearby_groups AS (
+    SELECT g.id, min(n.chain_id) AS chain_id
+    FROM (SELECT DISTINCT group_id FROM offers) o
+    JOIN store_groups g ON g.id = o.group_id
+    CROSS JOIN unnest(g.store_ids) AS store (id)
+    JOIN nearby n ON n.id = store.id
+    WHERE n.is_online OR n.km <= $4::float8
+    GROUP BY g.id
+  )`;
+
 // Qué conviene de lo que se consume: por kilo, litro, unidad o metro.
 // $1: categoría; $5: el producto que se mira, o vacío. Solo se comparan los
 // que se miden igual: como ese producto o, si no hay, como la mayoría. Los
@@ -422,15 +433,7 @@ export const COMPARE_CONSUMABLES = `
     JOIN current_prices r ON r.product_id = p.id
     WHERE p.category_id = $1 AND p.content_amount IS NOT NULL
       AND ${LOOKS_RIGHT}
-  ), nearby_groups AS (
-    SELECT g.id, min(n.chain_id) AS chain_id
-    FROM (SELECT DISTINCT group_id FROM offers) o
-    JOIN store_groups g ON g.id = o.group_id
-    CROSS JOIN unnest(g.store_ids) AS store (id)
-    JOIN nearby n ON n.id = store.id
-    WHERE n.is_online OR n.km <= $4::float8
-    GROUP BY g.id
-  ), best AS (
+  ), ${NEARBY_GROUPS}, best AS (
     SELECT DISTINCT ON (o.id) o.*, g.chain_id,
       round(o.final_cents / o.content_amount * CASE
         WHEN o.content_unit IN ('ml', 'g') THEN 1000 ELSE 1 END) AS per_unit
@@ -476,22 +479,44 @@ const sizeGroup = (pattern: string, limits: string, other: string) => `
       search_text(p.name) FROM ${pattern}::text), ',', '.')::numeric,
       ${limits}::numeric[]) - 1 END`;
 
+// Lo que dura de una categoría ($1), con lo que sale menos cerca y online. El
+// producto que se mira ($5, o vacío) está siempre: si ahí no lo vende nadie, con
+// el precio más bajo del país y sin cadena.
+const PRICED_DURABLES = `
+  nearby AS MATERIALIZED (${NEARBY_STORES}), offers AS MATERIALIZED (
+    SELECT p.id, r.final_cents, r.group_id
+    FROM products p
+    JOIN product_summaries s ON s.product_id = p.id
+    JOIN current_prices r ON r.product_id = p.id
+    WHERE p.category_id = $1 AND ${LOOKS_RIGHT}
+  ), ${NEARBY_GROUPS}, here AS (
+    SELECT DISTINCT ON (o.id) o.id, o.final_cents AS cents, g.chain_id
+    FROM offers o JOIN nearby_groups g ON g.id = o.group_id
+    ORDER BY o.id, o.final_cents, g.chain_id
+  ), priced AS (
+    SELECT * FROM here
+    UNION ALL
+    SELECT product_id, cents, NULL FROM product_summaries
+    WHERE product_id = $5::bigint
+      AND NOT EXISTS (SELECT 1 FROM here WHERE id = $5::bigint)
+  )`;
+
 // Cuántos productos hay de cada tamaño, y cuál es el del que se mira.
-// $1: categoría; $2: el producto, o vacío; $3 a $5: la regla de tamaño
+// $6 a $8: la regla de tamaño
 export const SIZE_GROUPS = `
+  WITH ${PRICED_DURABLES}
   SELECT size, count(*)::int AS products,
-    COALESCE(bool_or(id = $2::bigint), false) AS "isViewed"
+    COALESCE(bool_or(id = $5::bigint), false) AS "isViewed"
   FROM (
-    SELECT p.id, ${sizeGroup('$3', '$4', '$5')} AS size
-    FROM products p JOIN product_summaries s ON s.product_id = p.id
+    SELECT p.id, ${sizeGroup('$6', '$7', '$8')} AS size
+    FROM products p JOIN priced x ON x.id = p.id
     WHERE p.category_id = $1
   ) sized
   WHERE size IS NOT NULL GROUP BY size ORDER BY size`;
 
 // Qué conviene de lo que dura: por año de uso. Sin años, solo por precio.
-// $1: categoría; $2: el producto que se mira, o vacío; $3 y $4: la regla de
-// tamaño, o vacías; $5: el grupo de tamaño, o vacío para compararlos todos;
-// $6: qué va aparte. Con un producto, trae también el que más conviene entre
+// $1: categoría; $5: el producto que se mira, o vacío; $6 a $8: la regla de
+// tamaño, o vacías; $9: el grupo de tamaño, o vacío para compararlos todos. Con un producto, trae también el que más conviene entre
 // los que salen la mitad o más: algo de un nivel parecido.
 // Los años de una marca y los de otra tienen que venir del mismo estudio: si
 // hay datos por marca, las que no tienen usan el promedio de ese estudio.
@@ -499,13 +524,13 @@ export const SIZE_GROUPS = `
 // o un accesorio. Sin tamaños no: hay notebooks que salen eso de verdad. Y en
 // lo que solo se separa por tipo, menos del 10%: hay caloventores baratos.
 export const COMPARE_DURABLES = `
-  WITH sized AS (
-    SELECT p.id, p.brand_id, p.category_is_estimated, s.cents,
-      ${sizeGroup('$3', '$4', '$6')} AS size
-    FROM products p JOIN product_summaries s ON s.product_id = p.id
+  WITH ${PRICED_DURABLES}, sized AS (
+    SELECT p.id, p.brand_id, p.category_is_estimated, x.cents, x.chain_id,
+      ${sizeGroup('$6', '$7', '$8')} AS size
+    FROM products p JOIN priced x ON x.id = p.id
     WHERE p.category_id = $1
   ), best AS (
-    SELECT * FROM sized WHERE $5::int IS NULL OR size = $5::int
+    SELECT * FROM sized WHERE $9::int IS NULL OR size = $9::int
   ), normal AS (
     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY cents) AS cents FROM best
   ), by_brand AS (
@@ -537,15 +562,15 @@ export const COMPARE_DURABLES = `
     CROSS JOIN normal n
     CROSS JOIN typical t
     LEFT JOIN by_brand bb ON bb.brand_id = best.brand_id
-    WHERE best.id = $2::bigint OR best.cents >= n.cents * 0.25
-      OR ($5::int IS NULL AND NOT best.category_is_estimated)
-      OR ($3::text IS NULL AND best.cents >= n.cents * 0.1)
+    WHERE best.id = $5::bigint OR best.cents >= n.cents * 0.25
+      OR ($9::int IS NULL AND NOT best.category_is_estimated)
+      OR ($6::text IS NULL AND best.cents >= n.cents * 0.1)
   ), middle AS (
     SELECT percentile_cont(0.5) WITHIN GROUP
       (ORDER BY cents / COALESCE(years, 1)) AS cents FROM ranked
   )
   SELECT p.id, p.name, b.name AS brand, p.image_url AS "imageUrl",
-    x.cents::float8 AS cents,
+    x.cents::float8 AS cents, h.name AS chain,
     x.category_is_estimated AS "categoryIsEstimated", x.rank::int AS rank,
     x.years::float8 AS years, x.is_brand_data AS "isBrandData",
     x.sources, round(x.cents / x.years)::float8 AS "centsPerYear",
@@ -555,10 +580,11 @@ export const COMPARE_DURABLES = `
   CROSS JOIN middle m
   JOIN products p ON p.id = x.id
   LEFT JOIN brands b ON b.id = p.brand_id
+  LEFT JOIN chains h ON h.id = x.chain_id
   LEFT JOIN scores sc ON sc.brand_id = p.brand_id
-  WHERE x.rank <= 50 OR x.id = $2::bigint OR x.rank = (
+  WHERE x.rank <= 50 OR x.id = $5::bigint OR x.rank = (
     SELECT min(near.rank) FROM ranked near
-    JOIN ranked viewed ON viewed.id = $2::bigint
+    JOIN ranked viewed ON viewed.id = $5::bigint
     WHERE near.cents >= viewed.cents * 0.5)
   ORDER BY x.rank`;
 

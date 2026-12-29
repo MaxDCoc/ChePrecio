@@ -75,11 +75,9 @@ export default function CompareScreen() {
           onSelect={setSize}
         />
       )}
-      {data?.kind === 'consumable' && (
-        <View style={styles.place}>
-          <PlaceLine />
-        </View>
-      )}
+      <View style={styles.place}>
+        <PlaceLine />
+      </View>
       {!data ? (
         error ? (
           <ErrorMessage error={error} onRetry={() => void refetch()} />

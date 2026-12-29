@@ -49,6 +49,7 @@ const durable = (
   brand: null,
   imageUrl: null,
   cents,
+  chain: 'Vea',
   categoryIsEstimated: false,
   rank: 1,
   years,
