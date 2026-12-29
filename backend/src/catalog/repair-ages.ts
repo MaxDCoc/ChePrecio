@@ -11,6 +11,7 @@ const REPAIR_AGES: [string, string, number, number][] = [
   ['Heladera', 'Gafa', 8.4, 61],
   ['Heladera', 'Patrick', 5.6, 48],
   ['Heladera', 'Whirlpool', 6.5, 40],
+  ['Heladera', 'Philco', 11.3, 31],
   ['Lavarropas', 'Drean', 6.8, 39],
   ['Calefones', 'Orbis', 8.8, 33],
 ];

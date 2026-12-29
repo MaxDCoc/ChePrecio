@@ -28,10 +28,13 @@ export function ComparisonNotes({
     ...new Set(data.items.map((item) => item.sources).filter(Boolean)),
   ];
   const hasAverages = data.items.some(
-    (item) => item.years !== null && !item.isBrandData,
+    (item) => item.years !== null && !item.isBrandData && !item.isReference,
   );
   const hasEstimates = data.items.some((item) => item.isEstimate);
+  const hasReferences = data.items.some((item) => item.isReference);
   const doubts = [
+    hasReferences &&
+      'nadie midió cuánto duran, es una estimación para este tipo de producto',
     hasAverages && 'sin datos de la marca, usamos el promedio de todas',
     hasEstimates &&
       'en algunas marcas lo estimamos por la edad a la que se llevan a arreglar',

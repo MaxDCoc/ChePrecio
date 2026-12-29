@@ -2,6 +2,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { ContentUnit } from '../entities';
+import { isReference } from '../importers/lifespan/reference-years';
 import { findContent } from '../importers/shared/content';
 import { normalizeCode } from '../importers/shared/product-code';
 import {
@@ -403,18 +404,17 @@ export class CatalogService {
       : [];
     const size = chooseSize(groups, options.size, productId !== null);
     const [rows, repairs] = await Promise.all([
-      this.db.query<(Omit<ComparedDurable, 'repairAge'> & RowTotals)[]>(
-        queries.COMPARE_DURABLES,
-        [
-          categoryId,
-          ...toParams(options),
-          productId,
-          rule?.pattern ?? null,
-          rule?.limits ?? null,
-          rule?.other?.pattern ?? null,
-          size,
-        ],
-      ),
+      this.db.query<
+        (Omit<ComparedDurable, 'repairAge' | 'isReference'> & RowTotals)[]
+      >(queries.COMPARE_DURABLES, [
+        categoryId,
+        ...toParams(options),
+        productId,
+        rule?.pattern ?? null,
+        rule?.limits ?? null,
+        rule?.other?.pattern ?? null,
+        size,
+      ]),
       this.db.query<Repair[]>(queries.REPAIRS, [categoryId]),
     ]);
     return {
@@ -430,6 +430,7 @@ export class CatalogService {
       size,
       items: rows.map((row) => ({
         ...without(row, 'total', 'typical'),
+        isReference: isReference(row.sources),
         repairAge: findRepairAge(category.name, row.brand),
       })),
       repairs,

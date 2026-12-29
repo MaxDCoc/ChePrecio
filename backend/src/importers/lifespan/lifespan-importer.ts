@@ -7,6 +7,7 @@ import {
   type Database,
   findSourceId,
   recordRun,
+  select,
   sendRows,
 } from '../shared/database';
 import { saveBrands } from '../shared/products';
@@ -18,6 +19,7 @@ import {
   weibullMean,
 } from './general-studies';
 import { PROMPT_STUDY } from './prompt-study';
+import { REFERENCE_YEARS, REFERENCES } from './reference-years';
 import { type BrandAge, countRepairs } from './repairs';
 
 interface Lifespan {
@@ -109,7 +111,51 @@ export async function importLifespans(db: DataSource): Promise<number> {
     url: 'https://doi.org/10.21203/rs.3.rs-10399538/v1',
     license: 'CC BY 4.0',
   });
-  return byBrand.length + guide.length + france.length + peru.length;
+  const references = await saveReferences(db);
+  return (
+    byBrand.length + guide.length + france.length + peru.length + references
+  );
+}
+
+// Solo donde no hay ningún estudio: lo medido vale más que una tabla
+async function saveReferences(db: DataSource): Promise<number> {
+  let saved = 0;
+  for (const reference of REFERENCES) {
+    const rows = REFERENCE_YEARS.filter(
+      ({ source }) => source === reference,
+    ).flatMap(({ years, row, categories }) =>
+      categories.map((category) => ({ category, years, row })),
+    );
+    await db.transaction(async (tx) => {
+      const { name, url, region, studyYear } = reference;
+      const sourceId = await findSourceId(tx, { name, url, kind: 'lifespan' });
+      await tx.query('DELETE FROM lifespans WHERE source_id = $1', [sourceId]);
+      const added = await select(
+        tx,
+        `INSERT INTO lifespans
+           (source_id, category_id, years, region, study_year, notes)
+         SELECT $1, c.id, n.years, $2, $3, n.notes
+         FROM unnest($4::text[], $5::numeric[], $6::text[])
+           AS n (category, years, notes)
+         JOIN categories c ON c.name = n.category AND c.kind = 'durable'
+         WHERE NOT EXISTS (
+           SELECT 1 FROM lifespans l
+           WHERE l.category_id = c.id AND l.brand_id IS NULL)
+         RETURNING id`,
+        [
+          sourceId,
+          region,
+          studyYear,
+          rows.map(({ category }) => category),
+          rows.map(({ years }) => years),
+          rows.map(({ row }) => row),
+        ],
+      );
+      await recordRun(tx, sourceId, today(), rows.length, added.length);
+      saved += added.length;
+    });
+  }
+  return saved;
 }
 
 async function saveLifespans(

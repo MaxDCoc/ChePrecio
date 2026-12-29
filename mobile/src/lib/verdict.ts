@@ -79,6 +79,8 @@ interface Cost {
   // ¿Sabemos cuánto dura esta marca? Si no, solo se puede hablar del precio
   isBrandData: boolean;
   isEstimate: boolean;
+  // Los años son de una tabla por tipo de producto, no de un estudio
+  isReference: boolean;
 }
 
 // Lo que cuesta usarlo: por kilo, por litro o por año. Se calcula con el precio
@@ -114,6 +116,7 @@ function costOf(
       isDurable: false,
       isBrandData: true,
       isEstimate: false,
+      isReference: false,
     };
   }
 
@@ -155,6 +158,7 @@ function costOf(
     isDurable: true,
     isBrandData: current.isBrandData,
     isEstimate: current.isEstimate,
+    isReference: current.isReference,
   };
 }
 
@@ -192,31 +196,40 @@ export function judge(
   comparison?: Comparison,
 ): Verdict | null {
   const cost = costOf(comparison, product.id, cents);
+  // Con los años de una tabla se muestra la cuenta, pero no se juzga: valen lo
+  // mismo para una tostadora que para una freidora si están en el mismo grupo
+  const judged = cost?.isReference ? null : cost;
   const priceRatio = product.usualCents ? cents / product.usualCents : null;
-  if (!cost && priceRatio === null) return null;
+  if (!judged && priceRatio === null) return null;
 
   const price =
     priceRatio === null ? 'fair' : levelOf(priceRatio, CHEAP, EXPENSIVE);
   const reasons: Reason[] = [];
-  if (cost) {
-    const ratio = cost.cents / cost.typicalCents;
+  if (judged) {
+    const ratio = judged.cents / judged.typicalCents;
     const level = levelOf(ratio, GOOD, BAD);
     reasons.push({
       level,
       text:
         level === 'fair' && ratio < NOTICEABLE
-          ? `Cuesta ${cost.per} casi lo mismo que los parecidos`
-          : `Cuesta ${percent(ratio)} ${ratio < 1 ? 'menos' : 'más'} ${cost.per} que los parecidos`,
+          ? `Cuesta ${judged.per} casi lo mismo que los parecidos`
+          : `Cuesta ${percent(ratio)} ${ratio < 1 ? 'menos' : 'más'} ${judged.per} que los parecidos`,
     });
   }
   if (priceRatio !== null) reasons.push(priceReason(priceRatio, price));
-  if (cost?.isDurable && !cost.isBrandData) {
+  if (cost?.isReference) {
+    reasons.push({
+      level: 'info',
+      text: 'Lo que dura es una estimación para este tipo de producto, igual para todas las marcas',
+    });
+  }
+  if (judged?.isDurable && !judged.isBrandData) {
     reasons.push({
       level: 'info',
       text: 'No sabemos cuánto dura esta marca: usamos lo que duran en promedio',
     });
   }
-  if (cost?.isEstimate) {
+  if (judged?.isEstimate) {
     reasons.push({
       level: 'info',
       text: 'Lo que dura esta marca es una estimación, por la edad a la que se lleva a arreglar',
@@ -224,7 +237,7 @@ export function judge(
   }
   const repairAge = repairAgeOf(comparison, product.id);
   if (repairAge) reasons.push({ level: 'info', text: repairAge });
-  if (cost && product.category?.isEstimated) {
+  if (judged && product.category?.isEstimated) {
     reasons.push({
       level: 'info',
       text: `Lo comparamos con “${product.category.name}”, que dedujimos por el nombre`,
@@ -238,8 +251,12 @@ export function judge(
   }
 
   return {
-    ...(cost
-      ? answer(levelOf(cost.cents / cost.typicalCents, GOOD, BAD), price, cost)
+    ...(judged
+      ? answer(
+          levelOf(judged.cents / judged.typicalCents, GOOD, BAD),
+          price,
+          judged,
+        )
       : priceAnswer(price)),
     equation: cost && {
       price: formatMoney(cents),
@@ -248,16 +265,16 @@ export function judge(
       per: cost.per,
     },
     position: positionOf(
-      cost ? cost.cents / cost.typicalCents : (priceRatio ?? 1),
+      judged ? judged.cents / judged.typicalCents : (priceRatio ?? 1),
     ),
-    bounds: cost
+    bounds: judged
       ? [positionOf(GOOD), positionOf(BAD)]
       : [positionOf(CHEAP), positionOf(EXPENSIVE)],
-    typical: cost
-      ? `${formatMoney(cost.typicalCents)} ${cost.per}`
+    typical: judged
+      ? `${formatMoney(judged.typicalCents)} ${judged.per}`
       : formatMoney(product.usualCents ?? cents),
     reasons,
-    alternative: cost?.alternative ?? null,
+    alternative: judged?.alternative ?? null,
   };
 }
 

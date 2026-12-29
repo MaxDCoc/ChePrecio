@@ -281,6 +281,8 @@ export interface ComparedDurable extends ComparedProduct {
   isBrandData: boolean;
   // No la midió ningún estudio: sale de la edad a la que se la lleva a arreglar
   isEstimate: boolean;
+  // Sale de una tabla por tipo de producto: nadie lo midió
+  isReference: boolean;
   sources: string | null;
   centsPerYear: number | null;
   // De 0 a 10, no son años

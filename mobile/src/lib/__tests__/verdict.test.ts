@@ -55,6 +55,7 @@ const durable = (
   years,
   isBrandData,
   isEstimate: false,
+  isReference: false,
   sources: null,
   centsPerYear: years && cents / years,
   durabilityScore: null,
@@ -274,6 +275,27 @@ describe('judge', () => {
     const verdict = judge(fridge, 48_000_000, fridges(6_000_000, item));
     expect(verdict?.equation?.divider.label).toBe('Dura unos');
     expect(verdict?.reasons.at(-1)?.text).toMatch(/estimación/);
+  });
+
+  it('con los años de una tabla muestra la cuenta y juzga solo el precio', () => {
+    const item = { ...durable('1', 48_000_000, 10, false), isReference: true };
+    const verdict = judge(
+      { ...fridge, usualCents: 48_000_000 },
+      48_000_000,
+      fridges(1_000_000, item, {
+        ...durable('2', 30_000_000, 10, false),
+        isReference: true,
+      }),
+    );
+    expect(verdict).toMatchObject({
+      title: 'Precio normal',
+      summary: 'Es lo que se cobra en casi todos lados.',
+      equation: { divider: { label: 'Dura unos' } },
+      alternative: null,
+    });
+    expect(verdict?.reasons.map(({ text }) => text).join()).toMatch(
+      /estimación para este tipo de producto/,
+    );
   });
 
   it('una buena opción cobrada de más no es una buena compra', () => {

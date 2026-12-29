@@ -11,6 +11,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `brands`, `categories` | Marcas y categorías. `categories.kind` dice si se consume (`consumable`) o dura (`durable`) |
 | `chains`, `stores` | Cadenas y sucursales con su ubicación. Las tiendas online tienen `is_online`; las que entregan en una sola zona, también el centro y `delivery_km` |
 | `store_groups` | Sucursales de una cadena que tienen el mismo precio en un producto. Evita guardar lo mismo miles de veces |
+| `branch_shortages` | Productos que Jumbo, Disco y Vea informan en una sucursal, pero que su propia web dice que ahí no hay. Se revisa una vez por día y esos precios no se muestran |
 | `prices` | El precio de un producto en un grupo de sucursales. Vigente si `valid_to` está vacío; si no, es historial (3 días). Lo viejo se borra antes de cada carga, para que lo nuevo ocupe ese lugar. El índice `prices_current` trae el precio adentro, para que buscar no lea toda la tabla |
 | `current_prices` | Vista con los precios vigentes, lista para usar (ver abajo) |
 | `product_summaries` | En cuántos lugares se vende cada producto, desde qué precio y cuál es el normal. Se calcula al final de cada carga, para que buscar sea instantáneo |
@@ -40,6 +41,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 - Las tiendas a veces publican precios mal cargados. El backend ignora los que están a menos del 25% de lo normal para ese producto (`product_summaries.usual_cents`). Al comparar por kilo o por litro hace lo mismo con la categoría: así no gana una caja de 20 cargada con el precio de un paquete.
 - Una oferta se mide contra lo más bajo entre el precio de lista y lo que el producto sale normalmente (`deals.was_cents`): así no cuenta un "antes" inflado. Tiene que bajar 25% y mil pesos o más, y no pedir nada a cambio. "2do al 50%" no entra.
 - La vida útil es un promedio, salvo que `isBrandData` diga que es de la marca. Hay que aclararlo en pantalla, con la fuente. Sin datos de la marca no se dice que un producto conviene: solo que es barato.
+- Donde ningún estudio midió nada se usa una tabla por tipo de producto (`reference-years.ts`), y la comparación lo marca con `isReference`. Es una estimación igual para todas las marcas: sirve para mostrar cuánto sale por año, no para decir cuál conviene.
 - `isEstimate` avisa que los años de esa marca no los midió ningún estudio: salen de la edad a la que se la lleva a arreglar (Open Repair). Se usa solo en aparatos chicos. En aspiradoras, donde se puede comprobar contra PROMPT, el error baja de 24% a 17%; en celulares sube, y por eso la electrónica queda afuera.
 - Frávega muestra en su catálogo cosas que ya no vende. La carga revisa cada una con un carrito de prueba (`stock.ts`), que no compra ni reserva nada.
 - Los años de dos marcas solo se comparan si salen del mismo estudio. Si hay datos por marca, las que no tienen usan el promedio de ese estudio, no el de otro: si no, un celular de marca desconocida (5,1 años según la ONU) le ganaría a un Samsung (3,9 según PROMPT).
@@ -108,6 +110,7 @@ Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican
 | `npm run import:sepa` | Precios por sucursal, el último día publicado | [SEPA](https://datos.produccion.gob.ar/dataset/sepa-precios) |
 | `npm run import:lifespan` | Vida útil y arreglos | PROMPT, ONU, HOP, encuesta de Perú, índice de durabilidad de Francia, Open Repair |
 | `npm run import:online` | Tiendas online: precio, foto y categoría | Supermercados, farmacias, perfumerías y casas de electrodomésticos: la lista está en `stores.ts` |
+| `npm run import:branches` | Revisa en sus webs qué hay en cada sucursal de Jumbo, Disco y Vea. `import:online` ya lo hace al final | Jumbo, Disco y Vea |
 | `npm run import:store-promos` | Promos de Carrefour y Changomás con bancos, billeteras y clubes | Sus páginas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |

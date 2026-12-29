@@ -48,6 +48,35 @@ describe('Importador de duración y reparaciones', () => {
     ]);
   });
 
+  it('usa las tablas por tipo solo donde no hay estudios', async () => {
+    await db.query(
+      `INSERT INTO categories (name, kind) VALUES
+         ('Mesas', 'durable'), ('Vasos', 'durable'), ('Colgantes', 'consumable')`,
+    );
+    const find = () =>
+      db.query(
+        `SELECT c.name, l.years::float AS years
+         FROM lifespans l JOIN categories c ON c.id = l.category_id
+         JOIN sources s ON s.id = l.source_id
+         WHERE s.name LIKE 'Tabla%' ORDER BY c.name`,
+      );
+    await importLifespans(db);
+    expect(await find()).toEqual([
+      { name: 'Mesas', years: 10 },
+      { name: 'Vasos', years: 5 },
+    ]);
+    await db.query(
+      `INSERT INTO sources (name, kind) VALUES ('Estudio nuevo', 'lifespan')`,
+    );
+    await db.query(
+      `INSERT INTO lifespans (source_id, category_id, years)
+       SELECT s.id, c.id, 9 FROM sources s, categories c
+       WHERE s.name = 'Estudio nuevo' AND c.name = 'Vasos'`,
+    );
+    await importLifespans(db);
+    expect(await find()).toEqual([{ name: 'Mesas', years: 10 }]);
+  });
+
   it('guarda los puntajes de durabilidad y los actualiza', async () => {
     const score = {
       category: 'Lavarropas',

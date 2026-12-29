@@ -14,6 +14,6 @@ describe('findRepairAge', () => {
 
   it('sin marca, o con una sin casos, no inventa', () => {
     expect(findRepairAge('Heladera', null)).toBeNull();
-    expect(findRepairAge('Heladera', 'Philco')).toBeNull();
+    expect(findRepairAge('Heladera', 'Electrolux')).toBeNull();
   });
 });
