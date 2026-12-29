@@ -38,6 +38,8 @@ Lee `backend/.env`, que nunca se sube:
 | `CLAUDE_API_KEY` | Reconocer productos por foto. Vacía, la app no muestra esa opción |
 | `VISION_MODEL` | Con qué modelo de Claude. Si falta, `claude-opus-5-6` |
 | `PHOTOS_PER_DAY`, `PHOTOS_PER_PERSON` | Cuántas fotos se reconocen por día, entre todos y por persona. Si faltan, 200 y 20 |
+| `REQUESTS_PER_MINUTE` | Cuánto puede pedir por minuto cada conexión (300 si no se pone) |
+| `EXPO_PUBLIC_CONTACT_EMAIL` | En la app: a dónde escribir por los datos personales |
 
 `npm run ai:check` dice si la clave de Claude anda, sin mostrarla ni gastar.
 

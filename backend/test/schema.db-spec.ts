@@ -7,6 +7,7 @@ import { Price } from '../src/entities';
 type Row = Record<string, unknown>;
 
 const TABLES = [
+  'app_errors',
   'brands',
   'categories',
   'chains',

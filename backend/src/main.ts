@@ -2,10 +2,16 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { json } from 'express';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  app.disable('x-powered-by');
+  // En Vercel, quién pide viene en un encabezado que pone Vercel. En otro lado,
+  // ese encabezado lo puede inventar cualquiera.
+  if (process.env.VERCEL) app.set('trust proxy', 1);
 
   app.setGlobalPrefix('api');
 

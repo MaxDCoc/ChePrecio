@@ -23,10 +23,10 @@ jobs:
       - name: Checkout código
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
@@ -38,6 +38,8 @@ jobs:
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Dónde está publicado el servidor, con /api. Vacío: no lo mira.
+          API_URL: ${{ vars.API_URL }}
         run: npm run db:check
 
       # GitHub apaga las tareas programadas si el repo pasa 60 días sin

@@ -21,6 +21,8 @@ import { ThemeProvider } from '@/theme';
 import { appearanceReady, useChosenTheme } from '@/theme/appearance';
 import '@/web.css';
 
+export { Crash as ErrorBoundary } from '@/components/Crash';
+
 // Si se entra por un enlace a un producto, atrás queda el inicio
 export const unstable_settings = { initialRouteName: '(tabs)' };
 

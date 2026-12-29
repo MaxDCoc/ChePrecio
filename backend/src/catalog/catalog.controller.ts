@@ -15,6 +15,7 @@ import {
   SearchDto,
   SearchOptionsDto,
 } from './catalog.dto';
+import { Cost } from '../limits/cost.decorator';
 import { CatalogService } from './catalog.service';
 
 // Los precios se cargan una vez por día: diez minutos de caché no atrasan nada
@@ -31,7 +32,9 @@ export class CatalogController {
     return this.catalog.searchProducts(search);
   }
 
+  // Si no lo tenemos, se pregunta en unas veinte tiendas: cuenta por diez
   @Get('products/barcode/:code')
+  @Cost(10)
   @Header(...CACHE)
   findByBarcode(@Param() { code }: BarcodeDto) {
     return this.catalog.findByBarcode(code);

@@ -6,7 +6,9 @@
 // Si algo anda mal termina con error, y GitHub avisa.
 import { connect } from '../importers/shared/database';
 import { warmSearch } from '../importers/shared/speed';
+import { checkApi } from './api-status';
 import { getDatabaseStatus } from './database-status';
+import { takeNewErrors } from './new-errors';
 
 const ATTEMPTS = 3;
 const WAIT_MS = 30_000;
@@ -20,7 +22,12 @@ async function check(): Promise<void> {
     for (const { source, date } of status.lastImports) {
       console.log(`  ${source}: datos del ${date}`);
     }
-    for (const problem of status.problems) {
+    const problems = [
+      ...status.problems,
+      ...(await checkApi(process.env.API_URL)),
+      ...(await takeNewErrors(db)),
+    ];
+    for (const problem of problems) {
       console.error(`PROBLEMA: ${problem}`);
       process.exitCode = 1;
     }

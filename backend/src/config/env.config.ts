@@ -7,6 +7,8 @@ export interface EnvironmentVariables {
   // Servidor
   NODE_ENV: 'development' | 'production' | 'test';
   PORT: number;
+  // Cuánto puede pedir por minuto cada conexión
+  REQUESTS_PER_MINUTE: number;
 
   // Base de datos
   DATABASE_URL: string;
@@ -31,6 +33,7 @@ export const validationSchema = Joi.object({
     .default('development'),
 
   PORT: Joi.number().default(3000),
+  REQUESTS_PER_MINUTE: Joi.number().integer().min(1).default(300),
 
   // required() → la app no arranca si falta esta variable
   DATABASE_URL: Joi.string().required(),

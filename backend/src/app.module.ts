@@ -1,6 +1,7 @@
 // src/app.module.ts
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -12,6 +13,8 @@ import { SupabaseModule } from './supabase/supabase.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { ItemsModule } from './items/items.module';
 import { PhotosModule } from './photos/photos.module';
+import { ErrorsModule } from './errors/errors.module';
+import { RateLimitGuard } from './limits/rate-limit.guard';
 import { databaseSsl } from './config/database-ssl';
 
 @Module({
@@ -44,8 +47,9 @@ import { databaseSsl } from './config/database-ssl';
     CatalogModule,
     ItemsModule,
     PhotosModule,
+    ErrorsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: RateLimitGuard }],
 })
 export class AppModule {}

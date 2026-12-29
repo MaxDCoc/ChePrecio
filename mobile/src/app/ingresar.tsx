@@ -142,10 +142,16 @@ export default function SignInScreen() {
           onPress={send}
         />
         {isNew ? (
-          <Text variant="small" style={styles.note}>
-            Guardamos tu mail y lo que elijas, nada más. Podés borrar todo
-            cuando quieras.
-          </Text>
+          <Press
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => router.push('/privacidad')}
+          >
+            <Text variant="small" style={styles.note}>
+              Guardamos tu mail y lo que elijas, nada más. Podés borrar todo
+              cuando quieras. Leé cómo cuidamos tus datos.
+            </Text>
+          </Press>
         ) : (
           <Press
             accessibilityRole="link"

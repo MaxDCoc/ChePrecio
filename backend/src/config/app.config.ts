@@ -16,6 +16,10 @@ export class AppConfigService {
     return this.config.get('PORT', { infer: true });
   }
 
+  get requestsPerMinute(): number {
+    return this.config.get('REQUESTS_PER_MINUTE', { infer: true });
+  }
+
   get nodeEnv(): string {
     return this.config.get('NODE_ENV', { infer: true });
   }

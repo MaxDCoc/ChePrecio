@@ -132,6 +132,12 @@ export default function ProfileScreen() {
             detail="La app en cuatro juegos cortos"
             onPress={() => router.navigate('/como-funciona')}
           />
+          <MenuRow
+            icon="shield-lock-outline"
+            title="Privacidad"
+            detail="Qué guardamos y qué no"
+            onPress={() => router.navigate('/privacidad')}
+          />
         </Card>
       </View>
     </Page>
