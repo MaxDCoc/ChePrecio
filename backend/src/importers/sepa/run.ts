@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { DataSource } from 'typeorm';
-import { runImporter } from '../shared/run-importer';
+import { runImporter, SOURCE_FAILED } from '../shared/run-importer';
 import { makeRoom } from '../shared/speed';
 import { downloadLatestSepa } from './latest-file';
 import { type ChainResult, importSepa } from './sepa-importer';
@@ -25,7 +25,7 @@ async function load(db: DataSource, path: string) {
   await makeRoom(db, new Date().toISOString().slice(0, 10));
   const results = await importSepa(db, path, print);
   if (results.some((result) => result.status === 'failed')) {
-    process.exitCode = 1;
+    process.exitCode = SOURCE_FAILED;
   }
 }
 

@@ -1,6 +1,6 @@
 // src/importers/store-promos/run.ts
 // Uso: npm run import:store-promos
-import { runImporter } from '../shared/run-importer';
+import { runImporter, SOURCE_FAILED } from '../shared/run-importer';
 import {
   CARREFOUR,
   CHANGOMAS,
@@ -16,7 +16,7 @@ runImporter(async (db) => {
     } catch (error) {
       // Si una página cambió, la otra se carga igual
       console.log(`failed  ${store.name}: ${String(error)}`);
-      process.exitCode = 1;
+      process.exitCode = SOURCE_FAILED;
     }
   }
 });

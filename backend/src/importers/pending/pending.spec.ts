@@ -1,4 +1,22 @@
-import { DAILY_SOURCES, toCommands } from './pending';
+import { DAILY_SOURCES, isSerious, toCommands } from './pending';
+
+describe('isSerious', () => {
+  it('unas pocas tiendas cerradas, no', () => {
+    expect(isSerious([])).toBe(false);
+    expect(isSerious(['Toledo Digital'])).toBe(false);
+    expect(isSerious(['Toledo Digital', 'Naldo', 'Cuenta DNI'])).toBe(false);
+  });
+
+  it('el SEPA solo, sí', () => {
+    expect(isSerious(['SEPA'])).toBe(true);
+  });
+
+  it('muchas juntas, sí', () => {
+    expect(isSerious(['Toledo Digital', 'Naldo', 'Cordiez', 'Josimar'])).toBe(
+      true,
+    );
+  });
+});
 
 describe('toCommands', () => {
   it('si no falta nada, no corre nada', () => {

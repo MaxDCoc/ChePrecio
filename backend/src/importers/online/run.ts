@@ -3,7 +3,7 @@
 // En la carpeta guarda lo que baja, para no empezar de cero si se corta
 import { parseArgs } from 'util';
 import { removeUnusedGroups } from '../shared/prices';
-import { runImporter } from '../shared/run-importer';
+import { runImporter, SOURCE_FAILED } from '../shared/run-importer';
 import { refreshDeals } from '../shared/deals';
 import {
   makeRoom,
@@ -37,7 +37,7 @@ runImporter(async (db, args) => {
     } else {
       await recordFailure(db, store, today, error ?? 'sin datos');
       console.log(`failed  ${store.name}: ${error}`);
-      process.exitCode = 1;
+      process.exitCode = SOURCE_FAILED;
     }
   }
   await removeUnusedGroups(db);

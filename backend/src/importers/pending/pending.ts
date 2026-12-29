@@ -51,6 +51,15 @@ export async function findPending(
   return rows.map(({ name }) => name);
 }
 
+// Que una tienda esté cerrada unos días es normal, y si pasa una semana avisa
+// el monitor de la base. Sin el SEPA falta la mayoría de los precios, y si
+// fallan muchas juntas seguro el problema es nuestro.
+const MAX_DOWN = 3;
+
+export function isSerious(missing: string[]): boolean {
+  return missing.includes(SEPA.name) || missing.length > MAX_DOWN;
+}
+
 // Qué hay que correr para cargarlas: la carpeta del importador y sus opciones
 export function toCommands(pending: string[]): string[][] {
   const isPending = (name: string) => pending.includes(name);
