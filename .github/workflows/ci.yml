@@ -8,6 +8,10 @@ on:
   pull_request:
     branches: [main]        # en cualquier PR hacia main
 
+# Solo lee el código: no necesita poder cambiar nada
+permissions:
+  contents: read
+
 jobs:
   # ─────────────────────────────────────────
   # JOB 1: Backend
