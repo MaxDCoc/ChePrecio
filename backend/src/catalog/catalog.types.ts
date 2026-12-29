@@ -267,6 +267,12 @@ export interface ComparedConsumable extends ComparedProduct {
   chain: string;
 }
 
+// A qué edad la gente pide arreglarlo, según los foros. No es cuánto dura.
+export interface RepairAge {
+  years: number;
+  cases: number;
+}
+
 export interface ComparedDurable extends ComparedProduct {
   // Vacía si ahí no lo vende nadie: es el que se mira, con el precio de otra zona
   chain: string | null;
@@ -279,6 +285,7 @@ export interface ComparedDurable extends ComparedProduct {
   centsPerYear: number | null;
   // De 0 a 10, no son años
   durabilityScore: number | null;
+  repairAge: RepairAge | null;
 }
 
 export interface Repair {

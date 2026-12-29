@@ -441,8 +441,14 @@ describe('Catálogo', () => {
       const result = await get<Result>(path);
       expect(result).toMatchObject({ kind: 'durable', size: 1, total: 3 });
       expect(result.items).toMatchObject([
-        { id: '3', years: 15, isBrandData: true, durabilityScore: 7.5 },
-        { id: '4', isBrandData: false, durabilityScore: null },
+        {
+          id: '3',
+          years: 15,
+          isBrandData: true,
+          durabilityScore: 7.5,
+          repairAge: { years: 6.8, cases: 39 },
+        },
+        { id: '4', isBrandData: false, durabilityScore: null, repairAge: null },
         { id: '7', categoryIsEstimated: true },
       ]);
       // Por año: $ 40.000, $ 41.667 y $ 58.333

@@ -58,6 +58,7 @@ const durable = (
   sources: null,
   centsPerYear: years && cents / years,
   durabilityScore: null,
+  repairAge: null,
 });
 
 const fridges = (typicalCents: number, ...items: ComparedDurable[]) => ({
@@ -229,7 +230,26 @@ describe('judge', () => {
       level: 'fair',
       title: 'Es de los caros',
     });
-    expect(at(8_000_000)?.reasons.at(-1)?.text).toMatch(/No hay datos/);
+    expect(at(8_000_000)?.reasons.at(-1)?.text).toMatch(
+      /No sabemos cuánto dura/,
+    );
+  });
+
+  it('cuenta a qué edad piden arreglarlo, sin cambiar la respuesta', () => {
+    const at = (repairAge: ComparedDurable['repairAge']) =>
+      judge(
+        fridge,
+        48_000_000,
+        fridges(4_000_000, { ...durable('1', 48_000_000, 12), repairAge }),
+      );
+    const verdict = at({ years: 8.4, cases: 61 });
+    const extra = verdict?.reasons.filter((r) => /YoReparo/.test(r.text));
+    expect(extra).toHaveLength(1);
+    expect(extra?.[0]).toMatchObject({ level: 'info' });
+    expect(extra?.[0].text).toMatch(/a los 8 años en promedio \(61 casos\)/);
+    const plain = at(null);
+    expect({ ...verdict, reasons: null }).toEqual({ ...plain, reasons: null });
+    expect(plain?.reasons).toHaveLength((verdict?.reasons.length ?? 0) - 1);
   });
 
   it('recomienda el primero con datos de su marca, no el más barato', () => {

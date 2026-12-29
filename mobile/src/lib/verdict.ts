@@ -213,7 +213,7 @@ export function judge(
   if (cost?.isDurable && !cost.isBrandData) {
     reasons.push({
       level: 'info',
-      text: 'No hay datos de esta marca: usamos lo que duran en promedio',
+      text: 'No sabemos cuánto dura esta marca: usamos lo que duran en promedio',
     });
   }
   if (cost?.isEstimate) {
@@ -222,6 +222,8 @@ export function judge(
       text: 'Lo que dura esta marca es una estimación, por la edad a la que se lleva a arreglar',
     });
   }
+  const repairAge = repairAgeOf(comparison, product.id);
+  if (repairAge) reasons.push({ level: 'info', text: repairAge });
   if (cost && product.category?.isEstimated) {
     reasons.push({
       level: 'info',
@@ -257,6 +259,17 @@ export function judge(
     reasons,
     alternative: cost?.alternative ?? null,
   };
+}
+
+// Lo que se sabe por los foros. No entra en la cuenta: no es cuánto dura.
+function repairAgeOf(
+  comparison: Comparison | undefined,
+  productId: string,
+): string | null {
+  if (comparison?.kind !== 'durable') return null;
+  const age = comparison.items.find((item) => item.id === productId)?.repairAge;
+  if (!age) return null;
+  return `En YoReparo, un foro de reparaciones, piden ayuda con esta marca a los ${formatYears(Math.round(age.years))} en promedio (${age.cases} casos). No es lo que dura: muchos se arreglan`;
 }
 
 function priceReason(ratio: number, level: Level): Reason {

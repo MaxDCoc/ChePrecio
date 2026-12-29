@@ -54,6 +54,7 @@ import {
   toSearchWords,
 } from './search-text';
 import { issuerKind, type IssuerRow, removeRepeated } from './promotions';
+import { findRepairAge } from './repair-ages';
 import { type ChainRow, groupByBrand } from './shops';
 import { findSizeRule } from './sizes';
 
@@ -402,15 +403,18 @@ export class CatalogService {
       : [];
     const size = chooseSize(groups, options.size, productId !== null);
     const [rows, repairs] = await Promise.all([
-      this.db.query<(ComparedDurable & RowTotals)[]>(queries.COMPARE_DURABLES, [
-        categoryId,
-        ...toParams(options),
-        productId,
-        rule?.pattern ?? null,
-        rule?.limits ?? null,
-        rule?.other?.pattern ?? null,
-        size,
-      ]),
+      this.db.query<(Omit<ComparedDurable, 'repairAge'> & RowTotals)[]>(
+        queries.COMPARE_DURABLES,
+        [
+          categoryId,
+          ...toParams(options),
+          productId,
+          rule?.pattern ?? null,
+          rule?.limits ?? null,
+          rule?.other?.pattern ?? null,
+          size,
+        ],
+      ),
       this.db.query<Repair[]>(queries.REPAIRS, [categoryId]),
     ]);
     return {
@@ -424,7 +428,10 @@ export class CatalogService {
         products: group.products,
       })),
       size,
-      items: rows.map((row) => without(row, 'total', 'typical')),
+      items: rows.map((row) => ({
+        ...without(row, 'total', 'typical'),
+        repairAge: findRepairAge(category.name, row.brand),
+      })),
       repairs,
     };
   }
