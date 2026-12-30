@@ -8,6 +8,7 @@ import {
 } from '../shared/http';
 import { isUniversalCode, normalizeCode } from '../shared/product-code';
 import { cleanText } from '../shared/text';
+import { readScaleCode } from './cencosud';
 import { type CategoryNode, findDurableBranches } from './durables';
 import type { OnlineOffer } from './offer';
 import { dropSoldOut } from './stock';
@@ -26,6 +27,7 @@ export interface VtexProduct {
     itemId: string;
     nameComplete?: string;
     ean?: string;
+    measurementUnit?: string;
     images?: { imageUrl: string }[];
     sellers: { sellerId: string; commertialOffer: VtexOffer }[];
   }[];
@@ -89,6 +91,8 @@ export interface CatalogOptions {
   sections?: RegExp;
   // Pide solo lo que tiene stock. No todas las tiendas lo saben responder.
   onlyInStock?: boolean;
+  // El canal de venta donde se mira el stock
+  channel?: number;
   checksStock?: boolean;
 }
 
@@ -96,14 +100,21 @@ export interface CatalogOptions {
 // productos que no están en ningún supermercado
 export async function fetchCatalog(
   host: string,
-  { sections, onlyInStock = false, checksStock = false }: CatalogOptions = {},
+  {
+    sections,
+    onlyInStock = false,
+    channel = 1,
+    checksStock = false,
+  }: CatalogOptions = {},
 ): Promise<OnlineOffer[]> {
   const tree = JSON.parse(
     (await fetchText(
       `https://${host}/api/catalog_system/pub/category/tree/4`,
     )) ?? '[]',
   ) as CategoryNode[];
-  const stock = onlyInStock ? '&fq=isAvailablePerSalesChannel_1:1' : '';
+  const stock = onlyInStock
+    ? `&fq=isAvailablePerSalesChannel_${channel}:1`
+    : '';
   const found: VtexProduct[] = [];
   const save = (products: VtexProduct[]) => {
     found.push(...products.map(shrink));
@@ -152,12 +163,13 @@ function shrink(product: VtexProduct): VtexProduct {
     categories: categories.slice(0, 1),
     link,
     Modelo,
-    items: items.map(({ itemId, nameComplete, ean, images, sellers }) => ({
-      itemId,
-      nameComplete,
-      ean,
-      images: images?.slice(0, 1).map(({ imageUrl }) => ({ imageUrl })),
-      sellers: sellers
+    items: items.map((item) => ({
+      itemId: item.itemId,
+      nameComplete: item.nameComplete,
+      ean: item.ean,
+      measurementUnit: item.measurementUnit,
+      images: item.images?.slice(0, 1).map(({ imageUrl }) => ({ imageUrl })),
+      sellers: item.sellers
         .filter((one) => one.commertialOffer.AvailableQuantity > 0)
         .map(({ sellerId, commertialOffer: offer }) => ({
           sellerId,
@@ -226,6 +238,34 @@ async function searchWithTotal(
   return { products, total: total || products.length };
 }
 
+// Jumbo, Disco y Vea tienen nombres con los acentos rotos: "jam¾n", "salamÝn"
+const BROKEN: Record<string, string> = {
+  ß: 'á',
+  Ú: 'é',
+  Ý: 'í',
+  '¾': 'ó',
+  '·': 'ú',
+  '±': 'ñ',
+};
+
+function fixAccents(name: string): string {
+  return name.replace(/(?<=[a-z])[ßÚÝ¾·±](?=[a-z])/g, (sign) => BROKEN[sign]);
+}
+
+function nameOf(
+  { items, productName }: VtexProduct,
+  { nameComplete, measurementUnit }: VtexProduct['items'][number],
+): string {
+  const name = fixAccents(
+    cleanText(items.length > 1 ? (nameComplete ?? productName) : productName),
+  );
+  // "Vacío 3kg" a $20.000 es el precio de un kilo, no del paquete
+  if (measurementUnit !== 'kg' || /(x|por) ?(kg|kilo)/i.test(name)) return name;
+  return /\d ?(kg|gr?s?)\b/i.test(name)
+    ? `${name} (precio por kilo)`
+    : `${name} x kg`;
+}
+
 export function readVtexProduct(product: VtexProduct): OnlineOffer[] {
   // "/Almacén/Arroz/" → ['Almacén', 'Arroz']
   const path = (product.categories[0] ?? '')
@@ -243,11 +283,11 @@ export function readVtexProduct(product: VtexProduct): OnlineOffer[] {
         ...price,
         barcode: code && isUniversalCode(code) ? code : null,
         storeCode: item.itemId,
-        name: cleanText(
-          product.items.length > 1
-            ? (item.nameComplete ?? product.productName)
-            : product.productName,
-        ),
+        ...(item.measurementUnit === 'kg' && {
+          isPerKilo: true,
+          scaleCode: readScaleCode(item.ean ?? ''),
+        }),
+        name: nameOf(product, item),
         brand: product.brand ?? '',
         modelField: product.Modelo?.[0] ?? null,
         path,

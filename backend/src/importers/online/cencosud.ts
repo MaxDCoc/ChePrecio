@@ -12,6 +12,9 @@ const PATH = '/_v/search-promotions';
 const BATCH = 300;
 const AT_ONCE = 2;
 
+// Las tres comparten los códigos de lo que se pesa: carne, fiambre, verdura
+export const CENCOSUD = ['Jumbo', 'Disco', 'Vea'];
+
 export const JUMBO_PRIME = 'Socios de Jumbo Prime';
 
 export interface CencosudPromo {
@@ -32,6 +35,18 @@ interface Answer {
     generic?: { promotions?: PromosBySku };
     jumbo_prime?: { promotions?: PromosBySku };
   };
+}
+
+// La etiqueta de la balanza es 25 + número + ceros + control. Al SEPA mandan el
+// mismo número con su propio control: 2528058000004 es el 280587.
+export function readScaleCode(barcode: string): string | undefined {
+  const number = /^25(\d{5})0{5}\d$/.exec(barcode)?.[1];
+  if (!number) return undefined;
+  const sum = [...number].reduce(
+    (total, digit, i) => total + Number(digit) * (i % 2 === 0 ? 3 : 1),
+    0,
+  );
+  return `${number}${(10 - (sum % 10)) % 10}`;
 }
 
 // Les agrega a los productos las promos que muestra la página de la tienda.

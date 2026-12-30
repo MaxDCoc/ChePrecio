@@ -1,4 +1,4 @@
-import { chooseStores, ONLINE_STORES } from './stores';
+import { chooseStores, GROCERIES, ONLINE_STORES } from './stores';
 
 const names = (options?: Parameters<typeof chooseStores>[0]) =>
   chooseStores(options).map((store) => store.name);
@@ -18,4 +18,21 @@ describe('chooseStores', () => {
   it('avisa si el nombre está mal escrito', () => {
     expect(() => chooseStores({ sin: ['Fravega'] })).toThrow('Fravega');
   });
+});
+
+describe('las secciones de supermercado', () => {
+  it.each([
+    'Carnes',
+    'Carnicería',
+    'Carnicería y Pescadería',
+    'Pescados y Mariscos',
+    'Rotiseria',
+    'Pastas Frescas',
+    'Quesos y Fiambres',
+  ])('entra %s', (name) => expect(name).toMatch(GROCERIES));
+
+  it.each(['Hogar y textil', 'Tiempo Libre', 'Automotor'])(
+    'no entra %s',
+    (name) => expect(name).not.toMatch(GROCERIES),
+  );
 });

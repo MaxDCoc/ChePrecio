@@ -267,6 +267,33 @@ describe('Importador de tiendas online', () => {
     ]);
   });
 
+  it('la carne por kilo es la misma en Jumbo, Disco y Vea', async () => {
+    for (const chain of ['Jumbo', 'Disco']) {
+      await saveOnlineStore(
+        db,
+        { name: `${chain} online`, chain, url: `https://${chain}` },
+        [
+          offer({
+            barcode: null,
+            storeCode: `sku-${chain}`,
+            scaleCode: '829974',
+            isPerKilo: true,
+            name: 'Bondiola De Cerdo Congelada x kg',
+            path: ['Carnes', 'Carne de Cerdo'],
+          }),
+        ],
+        '2026-12-29',
+      );
+    }
+    const products = await db.query<unknown[]>(
+      `SELECT content_amount::int AS amount, content_unit AS unit,
+         (SELECT count(*)::int FROM current_prices c WHERE c.product_id = p.id)
+           AS prices
+       FROM products p WHERE name LIKE 'Bondiola%'`,
+    );
+    expect(products).toEqual([{ amount: 1000, unit: 'g', prices: 2 }]);
+  });
+
   it('si está publicado dos veces, vale el más barato', async () => {
     await saveOnlineStore(
       db,

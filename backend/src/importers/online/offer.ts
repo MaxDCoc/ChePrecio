@@ -7,6 +7,11 @@ export interface OnlineOffer extends PriceTag {
   barcode: string | null;
   // Código propio de la tienda
   storeCode: string;
+  // El precio es el del kilo, aunque el paquete traiga más
+  isPerKilo?: boolean;
+  // Lo que se pesa en Jumbo, Disco y Vea: el número que le ponen las tres,
+  // también en el SEPA
+  scaleCode?: string;
   name: string;
   brand: string;
   // Lo que dice la ficha técnica, si tiene

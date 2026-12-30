@@ -5,6 +5,7 @@
 import { refreshDeals } from '../shared/deals';
 import { removeUnusedGroups } from '../shared/prices';
 import { runImporter } from '../shared/run-importer';
+import { shrinkIndexes, tidyPrices } from '../shared/speed';
 import { refreshSummaries } from '../shared/summaries';
 import { BRANCH_WEBS } from './branch-stock';
 import { checkAllBranches } from './branches-importer';
@@ -17,4 +18,6 @@ runImporter(async (db, names) => {
   await removeUnusedGroups(db);
   await refreshSummaries(db);
   await refreshDeals(db);
+  await tidyPrices(db);
+  await shrinkIndexes(db);
 });

@@ -63,15 +63,17 @@ function vtexStore(
         ...(ask.known ? await fetchByCodes(host, codes) : []),
         ...(ask.durables ? await fetchDurables(host, ask.checksStock) : []),
       ];
-      return ask.promosFrom ? addPromos(host, ask.promosFrom, offers) : offers;
+      return ask.promosFrom
+        ? addPromos(host, ask.promosFrom, offers)
+        : offers.map((offer) => ({ ...offer, scaleCode: undefined }));
     },
   };
 }
 
 // Lo que se consume. Lo demás que vende un supermercado son miles de prendas
 // y muebles de otros vendedores.
-const GROCERIES =
-  /almac|desayuno|bebida|l[aá]cte|carne|fruta|verdura|pan|congelad|limpieza|perfum|beb[eé]|mascota|cuidado|fresco|quesos|fiambre|kiosco|farmacia/i;
+export const GROCERIES =
+  /almac|desayuno|bebida|l[aá]cte|carne|carnicer|pescad|fruta|verdura|pan|congelad|limpieza|perfum|beb[eé]|mascota|cuidado|fresc|quesos|fiambre|rotiser|kiosco|farmacia/i;
 
 const DURABLES = { durables: true };
 const EVERYTHING = { catalog: {} };
@@ -96,10 +98,12 @@ export const ONLINE_STORES: OnlineStore[] = [
     },
   ),
   // Jumbo, Vea y Disco publican cientos de miles de productos sin stock: se les
-  // pregunta por los códigos que ya conocemos
+  // pregunta por los códigos que ya conocemos, y por lo que tienen en stock: así
+  // entran sus marcas propias y lo que se vende por kilo, que no están en el SEPA
   vtexStore('Jumbo online', 'Jumbo', 'www.jumbo.com.ar', {
     known: true,
     durables: true,
+    catalog: { sections: GROCERIES, onlyInStock: true, channel: 32 },
     promosFrom: 'jumboargentinaj5202martinez',
   }),
   {
@@ -120,10 +124,12 @@ export const ONLINE_STORES: OnlineStore[] = [
   }),
   vtexStore('Vea online', 'Vea', 'www.vea.com.ar', {
     known: true,
+    catalog: { sections: GROCERIES, onlyInStock: true, channel: 34 },
     promosFrom: 'jumboargentinav700cordoba700',
   }),
   vtexStore('Disco online', 'Disco', 'www.disco.com.ar', {
     known: true,
+    catalog: { sections: GROCERIES, onlyInStock: true, channel: 33 },
     promosFrom: 'jumboargentinad061',
   }),
   vtexStore(

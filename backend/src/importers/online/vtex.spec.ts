@@ -1,5 +1,5 @@
 // src/importers/online/vtex.spec.ts
-import { fetchCatalog, fetchOneCode } from './vtex';
+import { fetchCatalog, fetchOneCode, readVtexProduct } from './vtex';
 
 const product = (id: string, ean = '') => ({
   productName: `Producto ${id}`,
@@ -78,6 +78,15 @@ describe('fetchCatalog', () => {
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('fq=C:/2/&fq=isAvailablePerSalesChannel_1:1&');
   });
+
+  it('mira el stock en el canal de la tienda', async () => {
+    await fetchCatalog('tienda', {
+      sections: /limpieza/i,
+      onlyInStock: true,
+      channel: 32,
+    });
+    expect(asked[0]).toContain('&fq=isAvailablePerSalesChannel_32:1&');
+  });
 });
 
 describe('fetchOneCode', () => {
@@ -90,5 +99,43 @@ describe('fetchOneCode', () => {
       .mockResolvedValue(new Response(JSON.stringify(page)));
     const offers = await fetchOneCode('tienda', '7506306241183', 1000);
     expect(offers.map((offer) => offer.storeCode)).toEqual(['2']);
+  });
+});
+
+describe('lo que se vende por kilo', () => {
+  const weighed = (name: string, ean: string) => {
+    const one = product('244748', ean);
+    return readVtexProduct({
+      ...one,
+      productName: name,
+      items: one.items.map((item) => ({
+        ...item,
+        measurementUnit: 'kg',
+        sellers: item.sellers.map((seller) => ({ ...seller, sellerId: '1' })),
+      })),
+    })[0];
+  };
+
+  it('aclara que el precio es del kilo', () => {
+    const offer = weighed('Bondiola De Cerdo Congelada', '2582997000006');
+    expect(offer.name).toBe('Bondiola De Cerdo Congelada x kg');
+    expect(offer.barcode).toBeNull();
+  });
+
+  it('arregla los acentos rotos', () => {
+    const offer = weighed('jam¾n serrano Espa±a VacÝo x kg', '2528058000004');
+    expect(offer.name).toBe('jamón serrano España Vacío x kg');
+  });
+
+  it('no lo confunde con el precio del paquete', () => {
+    const offer = weighed('Vacio Congelado 3kg', '2011160000005');
+    expect(offer.name).toBe('Vacio Congelado 3kg (precio por kilo)');
+    expect(offer.isPerKilo).toBe(true);
+  });
+
+  it('no lo repite si ya lo dice, y usa el número del SEPA', () => {
+    const offer = weighed('bondiola LARIO x kg', '2528058000004');
+    expect(offer.name).toBe('bondiola LARIO x kg');
+    expect(offer.scaleCode).toBe('280587');
   });
 });

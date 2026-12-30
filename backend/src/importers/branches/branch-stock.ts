@@ -80,10 +80,10 @@ const AT_ONCE = 4;
 const SELLER_DOWN = /^ORD015/;
 // Con esta cantidad de productos, que no haya ninguno es una falla de la web
 const ENOUGH = 50;
-// Hay vendedores apagados, que dicen que no hay nada. Se los reconoce porque
-// tienen mucho menos que el que más tiene.
-const IS_ON = 0.05;
-const SAMPLE = 100;
+// Hay vendedores apagados, que dicen que no hay nada. Las sucursales chicas, en
+// cambio, algo de la muestra tienen: 6 de 250 en la que menos.
+const SAMPLE = 250;
+const IS_ON = 0.01;
 
 // `places` dice en qué sucursales informa el SEPA cada código: a cada una se le
 // pregunta solo por lo suyo

@@ -3,7 +3,7 @@ import type { DataSource } from 'typeorm';
 import type { Department } from '../../catalog/catalog.types';
 import { brandKey } from '../shared/brand';
 import { saveCategories } from '../shared/categories';
-import { findContent } from '../shared/content';
+import { type Content, findContent } from '../shared/content';
 import {
   type Database,
   findSourceId,
@@ -22,6 +22,7 @@ import {
 } from './categories';
 import { findDepartment } from './departments';
 import { checkDevice, isDeviceName, modelIsEnough } from './durables';
+import { CENCOSUD } from './cencosud';
 import type { OnlineOffer } from './offer';
 import type { DeliveryArea } from './stores';
 
@@ -74,11 +75,19 @@ async function saveOfferedProducts(
 ): Promise<SavedOffer[]> {
   const unique = new Map(offers.map((offer) => [codeOf(offer), offer]));
   await matchByModel(db, chainId, [...unique.values()]);
+  const isWeighed = offers.some((offer) => offer.scaleCode);
+  const groupIds = isWeighed
+    ? await Promise.all(CENCOSUD.map((name) => findChain(db, name)))
+    : [];
+  const chainsOf = (offer: ClassifiedOffer) => {
+    if (offer.barcode) return [];
+    return offer.scaleCode ? groupIds : [chainId];
+  };
   const productIds = await saveProducts(
     db,
     [...unique].map(([code, offer]) => ({
       code,
-      chainIds: offer.barcode ? [] : [chainId],
+      chainIds: chainsOf(offer),
       name: offer.name,
       brand: offer.brand,
       content: contentOf(offer),
@@ -97,7 +106,8 @@ async function saveOfferedProducts(
 
 // Los 8 kg de un lavarropas no son su contenido. El de un remedio no se guarda
 // para no compararlos por mililitro: no son intercambiables.
-function contentOf(offer: ClassifiedOffer) {
+function contentOf(offer: ClassifiedOffer): Content | null {
+  if (offer.isPerKilo) return { amount: 1000, unit: 'g' };
   return offer.kind === 'consumable' && !offer.isMedicine
     ? findContent(offer.name, 0, '')
     : null;
@@ -184,7 +194,7 @@ export async function recordFailure(
 // Sin código universal, el código propio vale solo en esa tienda.
 // Lleva "web-" para no mezclarse con los códigos internos del SEPA.
 function codeOf(offer: OnlineOffer): string {
-  return offer.barcode ?? `web-${offer.storeCode}`;
+  return offer.barcode ?? offer.scaleCode ?? `web-${offer.storeCode}`;
 }
 
 async function findChain(db: Database, name: string): Promise<number> {
