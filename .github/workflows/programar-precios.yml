@@ -1,0 +1,50 @@
+# .github/workflows/programar-precios.yml
+name: Programar precios
+
+# Lanza "Actualizar precios" de madrugada, cuando casi nadie usa la app. GitHub
+# corre las tareas programadas hasta ocho horas tarde y a veces las saltea, así
+# que se la llama muchas veces: la primera que llega después de la 1 lanza la
+# carga, y las demás no hacen nada. Si todas se atrasan, carga igual hasta las
+# 10: es mejor tarde que quedarse un día con precios viejos.
+on:
+  schedule:
+    - cron: '13,43 20-23 * * *'   # 17:13 a 20:43 de Argentina
+    - cron: '13,43 0-9 * * *'     # 21:13 a 6:43 de Argentina
+
+permissions:
+  actions: write
+
+concurrency:
+  group: programar-precios
+
+jobs:
+  lanzar:
+    name: Lanzar la carga si es la hora
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TZ: America/Argentina/Buenos_Aires
+    steps:
+      - name: Lanzar una sola vez por madrugada
+        run: |
+          hora=$(date +%-H)
+          if [ "$hora" -lt 1 ] || [ "$hora" -ge 10 ]; then
+            echo "Son las $(date +%H:%M): no es hora de cargar"
+            exit 0
+          fi
+          # La 1 de Argentina son las 4 UTC del mismo día
+          hoy=$(gh run list --workflow actualizar-precios.yml \
+            --created ">=$(date +%F)T04:00:00Z" --json databaseId --jq length)
+          if [ "$hoy" -gt 0 ]; then
+            echo "Los precios de hoy ya se cargaron o se están cargando"
+            exit 0
+          fi
+          gh workflow run actualizar-precios.yml
+          echo "Carga lanzada a las $(date +%H:%M)"
+
+      # GitHub apaga las tareas programadas si el repo pasa 60 días sin
+      # cambios. Volver a activarla reinicia esa cuenta.
+      - name: Mantener activa esta tarea
+        run: gh workflow enable programar-precios.yml

@@ -5,9 +5,9 @@ import { SEPA } from '../sepa/sepa-importer';
 import { type Database, select } from '../shared/database';
 import { CARREFOUR, CHANGOMAS } from '../store-promos/store-promos-importer';
 
-// Entre la carga del día y el segundo intento pasan como mucho 11 horas, y
-// desde la carga del día anterior, por lo menos 19: así no se confunden
-const RECENT_HOURS = 14;
+// Entre la carga del día y el segundo intento pasan pocas horas, y desde la
+// carga del día anterior, por lo menos 13: así no se confunden
+const RECENT_HOURS = 12;
 
 const STORES = chooseStores({ sin: ['Frávega'] }).map(({ name }) => name);
 const STORE_PROMOS = [CARREFOUR.name, CHANGOMAS.name];

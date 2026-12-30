@@ -82,7 +82,8 @@ Casi todo corre solo en GitHub. Si algo falla, GitHub manda un mail y los datos 
 
 | Pipeline | Cuándo | Qué hace |
 | --- | --- | --- |
-| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, 17:40 | SEPA, tiendas online y farmacias, promos de Carrefour y Changomás, Cuenta DNI, marcas mal cargadas y categorías estimadas. A las 23:40 hay un segundo intento, que repite solo las fuentes que fallaron |
+| [Actualizar precios](../.github/workflows/actualizar-precios.yml) | Todos los días, de madrugada | SEPA, tiendas online y farmacias, promos de Carrefour y Changomás, Cuenta DNI, marcas mal cargadas y categorías estimadas. Si algo falla, una hora después hay un segundo intento, que repite solo esas fuentes |
+| [Programar precios](../.github/workflows/programar-precios.yml) | Cada media hora, de 17 a 7 | Lanza la carga de precios una vez por día, desde la 1 de la mañana. Se llama tantas veces porque GitHub corre las tareas hasta ocho horas tarde |
 | [Revisar vida útil](../.github/workflows/revisar-vida-util.yml) | Cada tres meses | Carga la última edición de reparaciones y de puntajes de durabilidad, y anota en un issue los estudios nuevos que encuentra |
 | [Monitor de la base](../.github/workflows/base-de-datos.yml) | Cuatro veces por día | Evita que Supabase la pause. Avisa si no responde, si se está llenando o si una fuente dejó de actualizarse |
 | Copia de la base | Todas las noches | Corre en un repositorio privado, porque las copias tienen datos de usuarios |
