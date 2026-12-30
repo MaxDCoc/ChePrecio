@@ -11,7 +11,7 @@ PostgreSQL. Los precios van en centavos (`$1.500,50` es `150050`) y las fechas, 
 | `brands`, `categories` | Marcas y categorías. `categories.kind` dice si se consume (`consumable`) o dura (`durable`) |
 | `chains`, `stores` | Cadenas y sucursales con su ubicación. Las tiendas online tienen `is_online`; las que entregan en una sola zona, también el centro y `delivery_km` |
 | `store_groups` | Sucursales de una cadena que tienen el mismo precio en un producto. Evita guardar lo mismo miles de veces |
-| `branch_shortages` | Productos que Jumbo, Disco y Vea informan en una sucursal, pero que su propia web dice que ahí no hay. Se revisa una vez por día y esos precios no se muestran |
+| `branch_shortages` | Productos que Jumbo, Disco, Vea, Carrefour y Changomas informan en una sucursal, pero que su propia web dice que ahí no hay. Se revisa una vez por día y esos precios no se muestran |
 | `prices` | El precio de un producto en un grupo de sucursales. Vigente si `valid_to` está vacío; si no, es historial (3 días). Lo viejo se borra antes de cada carga, para que lo nuevo ocupe ese lugar. El índice `prices_current` trae el precio adentro, para que buscar no lea toda la tabla |
 | `current_prices` | Vista con los precios vigentes, lista para usar (ver abajo) |
 | `product_summaries` | En cuántos lugares se vende cada producto, desde qué precio y cuál es el normal. Se calcula al final de cada carga, para que buscar sea instantáneo |
@@ -110,7 +110,7 @@ Desde `backend`, con `DATABASE_URL` en el `.env`. Se pueden repetir: no duplican
 | `npm run import:sepa` | Precios por sucursal, el último día publicado | [SEPA](https://datos.produccion.gob.ar/dataset/sepa-precios) |
 | `npm run import:lifespan` | Vida útil y arreglos | PROMPT, ONU, HOP, encuesta de Perú, índice de durabilidad de Francia, Open Repair |
 | `npm run import:online` | Tiendas online: precio, foto y categoría | Supermercados, farmacias, perfumerías y casas de electrodomésticos: la lista está en `stores.ts` |
-| `npm run import:branches` | Revisa en sus webs qué hay en cada sucursal de Jumbo, Disco y Vea. `import:online` ya lo hace al final | Jumbo, Disco y Vea |
+| `npm run import:branches` | Revisa en sus webs qué hay en cada sucursal de Jumbo, Disco, Vea, Carrefour y Changomas (`-- Carrefour` revisa solo esa). `import:online` ya lo hace al final. Carrefour Express no se revisa: no vende por la web | Jumbo, Disco, Vea, Carrefour y Changomas |
 | `npm run import:store-promos` | Promos de Carrefour y Changomás con bancos, billeteras y clubes | Sus páginas |
 | `npm run import:modo` | Promos de bancos y billeteras | MODO |
 | `npm run import:cuenta-dni` | Promos de Cuenta DNI | Banco Provincia |

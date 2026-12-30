@@ -1,11 +1,13 @@
 import { DataSource } from 'typeorm';
+import { fetchBranchStock } from '../src/importers/branches/branch-stock';
 import { checkBranches } from '../src/importers/branches/branches-importer';
 import { importSepa } from '../src/importers/sepa/sepa-importer';
 import { type FakeChain, price, sepaZip } from './sepa-fixture';
 import { createTestDatabase } from './test-database';
 
 const JUMBO = {
-  chain: 'Jumbo',
+  name: 'Jumbo',
+  chains: ['Jumbo'],
   host: 'jumbo',
   channel: 32,
   seller: /^jumboj(\d{4})/,
@@ -169,5 +171,90 @@ describe('Qué hay de verdad en cada sucursal', () => {
     expect((await places())[EN_NINGUNA]).toEqual(
       expect.arrayContaining(EVERYWHERE),
     );
+  });
+
+  it('una web puede atender a varias cadenas', async () => {
+    await db.query("INSERT INTO chains (name) VALUES ('Jumbo Express')");
+    await db.query(`
+      UPDATE stores SET chain_id = (
+        SELECT id FROM chains WHERE name = 'Jumbo Express')
+      WHERE sepa_sucursal = 5206`);
+    // Se parten los grupos: cada uno es de una sola cadena
+    await db.query(`
+      WITH one AS (
+        INSERT INTO store_groups (fingerprint, store_ids)
+        SELECT gen_random_uuid(), ARRAY[id] FROM stores
+        WHERE sepa_sucursal = 5206 RETURNING id, store_ids
+      ), moved AS (
+        INSERT INTO prices (source_id, product_id, group_id, list_cents, valid_from)
+        SELECT p.source_id, p.product_id, one.id, p.list_cents, p.valid_from
+        FROM prices p JOIN store_groups g ON g.id = p.group_id, one
+        WHERE g.store_ids @> one.store_ids
+      )
+      UPDATE store_groups g SET store_ids = array_remove(g.store_ids, one.store_ids[1])
+      FROM one WHERE g.store_ids @> one.store_ids`);
+    await checkBranches(db, {
+      ...JUMBO,
+      chains: ['Jumbo', 'Jumbo Express'],
+      seller: (branch) =>
+        Object.keys(stock).find((id) => id.includes(String(branch))),
+    });
+    expect(await places()).toEqual(REAL);
+    const rows = await db.query<{ name: string }[]>(
+      `SELECT DISTINCT c.name FROM branch_shortages b
+       JOIN chains c ON c.id = b.chain_id ORDER BY 1`,
+    );
+    expect(rows.map(({ name }) => name)).toEqual(['Jumbo', 'Jumbo Express']);
+  });
+
+  it('no toca una cadena que no tiene sucursales en la web', async () => {
+    await db.query("INSERT INTO chains (name) VALUES ('Jumbo Express')");
+    await db.query(`
+      WITH moved AS (
+        UPDATE stores SET chain_id = (
+          SELECT id FROM chains WHERE name = 'Jumbo Express')
+        WHERE sepa_sucursal = 5231 RETURNING id
+      ), one AS (
+        INSERT INTO store_groups (fingerprint, store_ids)
+        SELECT gen_random_uuid(), ARRAY[id] FROM moved RETURNING id, store_ids
+      ), copied AS (
+        INSERT INTO prices (source_id, product_id, group_id, list_cents, valid_from)
+        SELECT p.source_id, p.product_id, one.id, p.list_cents, p.valid_from
+        FROM prices p JOIN store_groups g ON g.id = p.group_id, one
+        WHERE g.store_ids @> one.store_ids
+      )
+      UPDATE store_groups g
+      SET store_ids = array_remove(g.store_ids, one.store_ids[1])
+      FROM one WHERE g.store_ids @> one.store_ids`);
+    await checkBranches(db, { ...JUMBO, chains: ['Jumbo', 'Jumbo Express'] });
+    const rows = await db.query<{ code: string }[]>(
+      `SELECT pc.code FROM current_prices p
+       JOIN store_groups g ON g.id = p.group_id
+       JOIN stores s ON s.id = ANY (g.store_ids)
+       JOIN product_codes pc ON pc.product_id = p.product_id
+       WHERE s.sepa_sucursal = 5231 ORDER BY 1`,
+    );
+    expect(rows.map(({ code }) => code)).toEqual(
+      [EN_LAS_DOS, EN_UNA, EN_NINGUNA, FUERA_DE_LA_WEB].sort(),
+    );
+  });
+
+  it('un vendedor apagado no cuenta como sucursal sin nada', async () => {
+    const codes = Array.from({ length: 60 }, (_, i) => String(10000000 + i));
+    stock = { jumboj5202martinez: codes, jumboj5206palermo: [] };
+    jest.spyOn(global, 'fetch').mockImplementation((url, init) => {
+      const address = decodeURIComponent(url as string);
+      const body = address.includes('/products/search')
+        ? codes
+            .filter((code) => address.includes(code))
+            .map((code) => ({ items: [{ itemId: `sku-${code}`, ean: code }] }))
+        : reply(address, init?.body as string | undefined);
+      return Promise.resolve(new Response(JSON.stringify(body)));
+    });
+    const { branches } = await fetchBranchStock(
+      JUMBO,
+      new Map(codes.map((code) => [code, new Set([5202, 5206])])),
+    );
+    expect([...branches]).toEqual([5202]);
   });
 });

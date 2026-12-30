@@ -1,37 +1,66 @@
 // src/importers/branches/branch-stock.ts
 import { fetchText, inParallel, postForAnswer } from '../shared/http';
 import { normalizeCode } from '../shared/product-code';
+import { MASONLINE_CODES } from './masonline-codes';
 
-// Jumbo, Disco y Vea informan al SEPA el precio de cosas que ya no venden. En
-// sus webs cada sucursal es un vendedor aparte: con un carrito de prueba, que
-// no compra ni reserva nada, dicen qué hay en cada una.
+// Las cadenas informan al SEPA el precio de cosas que ya no venden. En sus webs
+// cada sucursal es un vendedor aparte: con un carrito de prueba, que no compra
+// ni reserva nada, dicen qué hay en cada una.
 export interface BranchWeb {
-  chain: string;
+  name: string;
+  // Las cadenas que venden por esa web
+  chains: string[];
   host: string;
   // Cada cadena tiene su canal de venta: con otro, el carrito sale vacío
   channel: number;
-  // Cómo se llaman sus vendedores: de ahí sale el número de sucursal del SEPA
-  seller: RegExp;
+  // Cómo se llama el vendedor de cada sucursal. Con un patrón, la lista sale de
+  // la web; con una función, del número de sucursal del SEPA.
+  seller: RegExp | ((branch: number) => string | undefined);
 }
 
 export const BRANCH_WEBS: BranchWeb[] = [
   {
-    chain: 'Jumbo',
+    name: 'Jumbo',
+    chains: ['Jumbo'],
     host: 'www.jumbo.com.ar',
     channel: 32,
     seller: /^jumboargentinaj(5\d{3}|\d{3})/,
   },
   {
-    chain: 'Disco',
+    name: 'Disco',
+    chains: ['Disco'],
     host: 'www.disco.com.ar',
     channel: 33,
     seller: /^jumboargentinad(\d{3})/,
   },
   {
-    chain: 'Vea',
+    name: 'Vea',
+    chains: ['Vea'],
     host: 'www.vea.com.ar',
     channel: 34,
     seller: /^jumboargentinav(\d{3})/,
+  },
+  {
+    name: 'Carrefour',
+    chains: [
+      'Carrefour Hipermercado',
+      'Carrefour Market',
+      'Carrefour Express',
+      'Carrefour Maxi',
+    ],
+    host: 'www.carrefour.com.ar',
+    channel: 1,
+    seller: (branch) => `carrefourar${String(branch).padStart(4, '0')}`,
+  },
+  {
+    name: 'Changomas',
+    chains: ['Changomas', 'SuperChangomas', 'HiperChangomas'],
+    host: 'www.masonline.com.ar',
+    channel: 1,
+    seller: (branch) => {
+      const code = MASONLINE_CODES.get(branch);
+      return code && `masonlineprod${code}`;
+    },
   },
 ];
 
@@ -51,36 +80,72 @@ const AT_ONCE = 4;
 const SELLER_DOWN = /^ORD015/;
 // Con esta cantidad de productos, que no haya ninguno es una falla de la web
 const ENOUGH = 50;
+// Hay vendedores apagados, que dicen que no hay nada. Se los reconoce porque
+// tienen mucho menos que el que más tiene.
+const IS_ON = 0.05;
+const SAMPLE = 100;
 
+// `places` dice en qué sucursales informa el SEPA cada código: a cada una se le
+// pregunta solo por lo suyo
 export async function fetchBranchStock(
   web: BranchWeb,
-  codes: string[],
+  places: Map<string, Set<number>>,
 ): Promise<BranchStock> {
-  const sellers = await fetchSellers(web);
+  const ours = [...new Set([...places.values()].flatMap((set) => [...set]))];
+  const sellers =
+    web.seller instanceof RegExp
+      ? await fetchSellers(web, web.seller)
+      : nameSellers(web.seller, ours);
   if (sellers.size === 0) {
     throw new Error(`${web.host} no dice qué sucursales tiene`);
   }
-  const skus = await findSkus(web.host, codes);
-  const ids = [...new Set([...skus.values()].flat())];
-
-  const carts = [...sellers].flatMap(([branch, seller]) =>
-    split(ids, CART).map((batch) => ({ branch, seller, batch })),
+  // Primero lo que está en más sucursales: es lo que mejor muestra cuáles andan
+  const codes = [...places.keys()].sort(
+    (a, b) => (places.get(b)?.size ?? 0) - (places.get(a)?.size ?? 0),
   );
+  const skus = await findSkus(web.host, codes);
+  const sample = [
+    ...new Set(codes.flatMap((code) => skus.get(code) ?? [])),
+  ].slice(0, SAMPLE);
+
   const answers = new Map<string, Stock>();
-  await inParallel(carts, AT_ONCE, async ({ branch, seller, batch }) => {
-    const found = await askCart(web, seller, batch);
-    for (const [id, stock] of found) answers.set(`${branch}/${id}`, stock);
-  });
-  const isEmpty = ![...answers.values()].includes('yes');
-  if (codes.length >= ENOUGH && isEmpty) {
+  const ask = (carts: { branch: number; ids: string[] }[]) =>
+    inParallel(carts, AT_ONCE, async ({ branch, ids }) => {
+      const seller = sellers.get(branch) as string;
+      for (const [id, stock] of await askCart(web, seller, ids)) {
+        answers.set(`${branch}/${id}`, stock);
+      }
+    });
+  await ask([...sellers.keys()].map((branch) => ({ branch, ids: sample })));
+
+  const count = (branch: number) =>
+    sample.filter((id) => answers.get(`${branch}/${id}`) !== 'no').length;
+  const most = Math.max(...[...sellers.keys()].map(count));
+  if (codes.length >= ENOUGH && most === 0) {
     throw new Error(`${web.host} no informa su stock`);
   }
+  const branches = [...sellers.keys()].filter(
+    (branch) => sample.length < ENOUGH || count(branch) >= most * IS_ON,
+  );
+  await ask(
+    branches.flatMap((branch) => {
+      const ids = codes
+        .filter((code) => places.get(code)?.has(branch))
+        .flatMap((code) => skus.get(code) ?? [])
+        .filter((id) => !answers.has(`${branch}/${id}`));
+      return split([...new Set(ids)], CART).map((part) => ({
+        branch,
+        ids: part,
+      }));
+    }),
+  );
 
   return {
-    branches: new Set(sellers.keys()),
+    branches: new Set(branches),
     find: (code, branch) => {
-      const found = (skus.get(code) ?? []).map((id) =>
-        answers.get(`${branch}/${id}`),
+      // Lo que la web no tiene no está en ninguna; lo que no se preguntó, no se sabe
+      const found = (skus.get(code) ?? []).map(
+        (id) => answers.get(`${branch}/${id}`) ?? 'unknown',
       );
       if (found.includes('yes')) return 'yes';
       return found.includes('unknown') ? 'unknown' : 'no';
@@ -88,12 +153,19 @@ export async function fetchBranchStock(
   };
 }
 
+function nameSellers(
+  nameOf: (branch: number) => string | undefined,
+  branches: number[],
+): Map<number, string> {
+  const named = branches.map((branch) => [branch, nameOf(branch)] as const);
+  return new Map(named.filter((pair): pair is [number, string] => !!pair[1]));
+}
+
 // Número de sucursal → vendedor. Con cualquier código postal salen todas.
-async function fetchSellers({
-  host,
-  channel,
-  seller,
-}: BranchWeb): Promise<Map<number, string>> {
+async function fetchSellers(
+  { host, channel }: BranchWeb,
+  seller: RegExp,
+): Promise<Map<number, string>> {
   const text = await fetchText(
     `https://${host}/api/checkout/pub/regions` +
       `?country=ARG&postalCode=1425&sc=${channel}`,
