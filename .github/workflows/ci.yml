@@ -57,6 +57,16 @@ jobs:
         working-directory: backend
         run: npm run build
 
+      # Vercel no puede cargar con require() las dependencias que solo vienen
+      # como módulos ES: compila igual, pero el servidor no arranca
+      - name: Carga como en Vercel
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://localhost/prueba
+          SUPABASE_URL: http://localhost:9999
+          SUPABASE_ANON_KEY: prueba
+        run: node --no-experimental-require-module -e "require('./dist/src/app.module.js')"
+
       # 6. Corre los tests
       - name: Tests
         working-directory: backend
